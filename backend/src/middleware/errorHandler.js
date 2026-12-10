@@ -40,6 +40,10 @@ export function errorHandler(err, req, res, _next) {
     return res.status(409).json({ error: 'A record with this unique identifier already exists.' });
   }
 
+  if (err?.code === 'P2023') {
+    return res.status(400).json({ error: 'Invalid record identifier format.' });
+  }
+
   console.error('Unhandled API error:', err);
   return res.status(500).json({
     error: process.env.NODE_ENV === 'production'

@@ -5,6 +5,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { evaluateStudentEligibility } from '../services/eligibility.service.js';
 import { exportAnalysisToGoogleSheet } from '../services/sheets.service.js';
 import { logAudit } from '../services/audit.service.js';
+import { isValidObjectId, parseObjectId } from '../utils/objectId.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -31,8 +32,8 @@ function formatExecution(ex) {
  */
 router.get('/executions', async (req, res, next) => {
   try {
-    const companyId = req.query.companyId ? Number(req.query.companyId) : undefined;
-    const where = companyId && Number.isInteger(companyId) ? { companyId } : {};
+    const companyId = req.query.companyId ? String(req.query.companyId).trim() : undefined;
+    const where = companyId && isValidObjectId(companyId) ? { companyId } : {};
 
     const executions = await prisma.analysisExecution.findMany({
       where,
@@ -56,8 +57,7 @@ router.get('/executions', async (req, res, next) => {
  */
 router.get('/executions/:id', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid execution ID.', 400);
+    const id = parseObjectId(req.params.id, 'execution ID');
 
     const execution = await prisma.analysisExecution.findUnique({
       where: { id },
@@ -68,14 +68,17 @@ router.get('/executions/:id', async (req, res, next) => {
         approvedBy: { select: { id: true, name: true, email: true } },
         results: {
           include: { student: true },
-          orderBy: { student: { registerNumber: 'asc' } },
         },
       },
     });
 
     if (!execution) throw new AppError('Analysis execution not found.', 404);
 
-    const formattedResults = execution.results.map((r) => {
+    const sortedResults = [...execution.results].sort((a, b) =>
+      (a.student?.registerNumber || '').localeCompare(b.student?.registerNumber || '')
+    );
+
+    const formattedResults = sortedResults.map((r) => {
       let reasons = [];
       let skills = [];
       try {
@@ -116,8 +119,7 @@ router.get('/executions/:id', async (req, res, next) => {
  */
 router.post('/run/:companyId', async (req, res, next) => {
   try {
-    const companyId = Number(req.params.companyId);
-    if (!Number.isInteger(companyId)) throw new AppError('Invalid company ID.', 400);
+    const companyId = parseObjectId(req.params.companyId, 'company ID');
 
     const company = await prisma.company.findUnique({
       where: { id: companyId },
@@ -237,8 +239,7 @@ router.post('/run/:companyId', async (req, res, next) => {
  */
 router.post('/executions/:id/approve', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid execution ID.', 400);
+    const id = parseObjectId(req.params.id, 'execution ID');
 
     const existing = await prisma.analysisExecution.findUnique({
       where: { id },
@@ -285,8 +286,7 @@ router.post('/executions/:id/approve', async (req, res, next) => {
  */
 router.post('/executions/:id/export-sheet', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid execution ID.', 400);
+    const id = parseObjectId(req.params.id, 'execution ID');
 
     const result = await exportAnalysisToGoogleSheet({
       executionId: id,

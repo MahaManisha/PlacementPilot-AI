@@ -3,12 +3,12 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mongodb"
   url      = env("DATABASE_URL")
 }
 
 model PlacementOfficer {
-  id           Int      @id @default(autoincrement())
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
   name         String
   email        String   @unique
   passwordHash String
@@ -23,7 +23,7 @@ model PlacementOfficer {
 }
 
 model Student {
-  id                Int      @id @default(autoincrement())
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
   registerNumber    String   @unique
   name              String
   email             String?
@@ -35,7 +35,7 @@ model Student {
   activeArrears     Int?
   backlogHistory    Int?
   skills            String   @default("[]")
-  source            String   @default("SEED")
+  source            String   @default("MANUAL")
   validationStatus  String   @default("VALID")
   validationIssues  String   @default("[]")
   createdAt         DateTime @default(now())
@@ -48,13 +48,13 @@ model Student {
 }
 
 model Company {
-  id                  Int      @id @default(autoincrement())
+  id                  String   @id @default(auto()) @map("_id") @db.ObjectId
   name                String
   jobRole             String
   rawRequirementsText String
   sourceType          String   @default("TEXT")
   pdfFileName         String?
-  createdById         Int?
+  createdById         String?  @db.ObjectId
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -64,8 +64,8 @@ model Company {
 }
 
 model EligibilityCriteria {
-  id                       Int       @id @default(autoincrement())
-  companyId                Int       @unique
+  id                       String    @id @default(auto()) @map("_id") @db.ObjectId
+  companyId                String    @unique @db.ObjectId
   minimumTenthPercentage   Float?
   minimumTwelfthPercentage Float?
   minimumDiplomaPercentage Float?
@@ -87,17 +87,17 @@ model EligibilityCriteria {
 }
 
 model AnalysisExecution {
-  id                      Int       @id @default(autoincrement())
-  companyId               Int
-  criteriaId              Int
-  officerId               Int?
+  id                      String    @id @default(auto()) @map("_id") @db.ObjectId
+  companyId               String    @db.ObjectId
+  criteriaId              String    @db.ObjectId
+  officerId               String?   @db.ObjectId
   status                  String    @default("PENDING")
   totalProcessed          Int       @default(0)
   eligibleCount           Int       @default(0)
   ineligibleCount         Int       @default(0)
   manualVerificationCount Int       @default(0)
   officerApproved         Boolean   @default(false)
-  approvedById            Int?
+  approvedById            String?   @db.ObjectId
   approvedAt              DateTime?
   generatedSheetId        String?
   generatedSheetUrl       String?
@@ -118,9 +118,9 @@ model AnalysisExecution {
 }
 
 model EligibilityResult {
-  id          Int      @id @default(autoincrement())
-  executionId Int
-  studentId   Int
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  executionId String   @db.ObjectId
+  studentId   String   @db.ObjectId
   status      String
   reasons     String   @default("[]")
   explanation String
@@ -134,8 +134,8 @@ model EligibilityResult {
 }
 
 model AuditLog {
-  id         Int      @id @default(autoincrement())
-  officerId  Int?
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  officerId  String?  @db.ObjectId
   action     String
   entityType String
   entityId   String?
@@ -149,7 +149,8 @@ model AuditLog {
 }
 
 model AppSetting {
-  key       String   @id
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  key       String   @unique
   value     String
   updatedAt DateTime @updatedAt
 }

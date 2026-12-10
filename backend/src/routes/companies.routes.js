@@ -8,6 +8,7 @@ import { criteriaUpdateSchema } from '../validators/schemas.js';
 import { extractTextFromPdfBuffer } from '../services/pdf.service.js';
 import { extractCriteriaWithGemini } from '../services/gemini.service.js';
 import { logAudit } from '../services/audit.service.js';
+import { parseObjectId } from '../utils/objectId.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -71,8 +72,7 @@ router.get('/ai-config', async (_req, res) => {
 
 router.get('/:id', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid company ID.', 400);
+    const id = parseObjectId(req.params.id, 'company ID');
 
     const company = await prisma.company.findUnique({
       where: { id },
@@ -154,8 +154,7 @@ router.post('/', pdfUpload.single('pdf'), async (req, res, next) => {
  */
 router.post('/:id/extract', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid company ID.', 400);
+    const id = parseObjectId(req.params.id, 'company ID');
 
     const company = await prisma.company.findUnique({ where: { id } });
     if (!company) throw new AppError('Company not found.', 404);
@@ -230,8 +229,7 @@ router.post('/:id/extract', async (req, res, next) => {
  */
 router.put('/:id/criteria', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid company ID.', 400);
+    const id = parseObjectId(req.params.id, 'company ID');
 
     const company = await prisma.company.findUnique({
       where: { id },
@@ -301,8 +299,7 @@ router.put('/:id/criteria', async (req, res, next) => {
 
 router.delete('/:id', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid company ID.', 400);
+    const id = parseObjectId(req.params.id, 'company ID');
 
     const company = await prisma.company.findUnique({ where: { id } });
     if (!company) throw new AppError('Company not found.', 404);

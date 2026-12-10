@@ -13,6 +13,7 @@ import {
   parseSkillsInput,
 } from '../utils/studentValidation.js';
 import { logAudit } from '../services/audit.service.js';
+import { parseObjectId } from '../utils/objectId.js';
 import {
   extractSpreadsheetId,
   getMasterSheetConfig,
@@ -63,9 +64,9 @@ router.get('/', async (req, res, next) => {
     if (search && String(search).trim()) {
       const q = String(search).trim();
       where.OR = [
-        { registerNumber: { contains: q } },
-        { name: { contains: q } },
-        { email: { contains: q } },
+        { registerNumber: { contains: q, mode: 'insensitive' } },
+        { name: { contains: q, mode: 'insensitive' } },
+        { email: { contains: q, mode: 'insensitive' } },
       ];
     }
 
@@ -225,8 +226,7 @@ router.post('/revalidate-all', async (req, res, next) => {
 
 router.get('/:id', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid student ID.', 400);
+    const id = parseObjectId(req.params.id, 'student ID');
 
     const student = await prisma.student.findUnique({ where: { id } });
     if (!student) throw new AppError('Student not found.', 404);
@@ -283,8 +283,7 @@ router.post('/', async (req, res, next) => {
 
 router.put('/:id', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid student ID.', 400);
+    const id = parseObjectId(req.params.id, 'student ID');
 
     const existing = await prisma.student.findUnique({ where: { id } });
     if (!existing) throw new AppError('Student not found.', 404);
@@ -350,8 +349,7 @@ router.put('/:id', async (req, res, next) => {
 
 router.delete('/:id', async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) throw new AppError('Invalid student ID.', 400);
+    const id = parseObjectId(req.params.id, 'student ID');
 
     const existing = await prisma.student.findUnique({ where: { id } });
     if (!existing) throw new AppError('Student not found.', 404);

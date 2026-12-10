@@ -373,7 +373,6 @@ export async function exportAnalysisToGoogleSheet({ executionId, officerId }) {
       company: true,
       results: {
         include: { student: true },
-        orderBy: { student: { registerNumber: 'asc' } },
       },
     },
   });
@@ -381,6 +380,10 @@ export async function exportAnalysisToGoogleSheet({ executionId, officerId }) {
   if (!execution) {
     throw new AppError('Analysis execution not found.', 404);
   }
+
+  execution.results.sort((a, b) =>
+    (a.student?.registerNumber || '').localeCompare(b.student?.registerNumber || '')
+  );
 
   if (!execution.officerApproved) {
     throw new AppError(

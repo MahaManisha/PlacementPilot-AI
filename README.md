@@ -14,7 +14,7 @@ PlacementPilot AI automates campus placement eligibility workflows for college p
 ### End-to-End Autonomous Workflow
 
 ```text
-Master Student DB (SQLite + Google Sheets Sync)
+Master Student DB (MongoDB Atlas + Google Sheets Sync)
         │
         ▼
 Company Intake (Text / PDF Document Upload)
@@ -47,7 +47,7 @@ Execution History & Immutable Audit Log
 
 - **Frontend**: React 18, Vite, Tailwind CSS, Lucide React, Recharts, React Router
 - **Backend**: Node.js, Express.js, Zod, Multer, `pdf-parse`, JWT (`jsonwebtoken`), `bcryptjs`, Helmet
-- **Database**: SQLite with Prisma ORM
+- **Database**: MongoDB Atlas with Prisma ORM (`@prisma/client` v5.22)
 - **AI**: Google Gemini API (`@google/genai`, configurable free-tier model, default `gemini-2.5-flash`)
 - **Spreadsheets**: Google Sheets API v4 & Google Drive API v3 (`googleapis`)
 
@@ -138,15 +138,21 @@ cp backend/.env.example backend/.env
 ```
 
 Key variables in `backend/.env`:
+- `DATABASE_URL`: MongoDB Atlas connection string (`mongodb+srv://placementpilot_user:<PASSWORD>@cluster0.gse3wum.mongodb.net/placementpilot?retryWrites=true&w=majority&appName=Cluster0`)
 - `JWT_SECRET`: Secret key for signing officer JWT sessions
 - `GEMINI_API_KEY`: Your Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
 - `GEMINI_MODEL`: Configurable Gemini model (default `gemini-2.5-flash`)
 - `GOOGLE_CREDENTIALS_PATH`: Path to your Google Service Account JSON key file (e.g. `./google-credentials.json`)
 - `GOOGLE_MASTER_SHEET_ID`: Default Master Student Google Sheet ID (can also be connected from the UI)
 
-### 3. Initialize & Seed SQLite Database
+### 3. Connect MongoDB Atlas & Initialize Officer Account
+
+1. In MongoDB Atlas (`Cluster0` · `cluster0.gse3wum.mongodb.net`), ensure database user `placementpilot_user` has read/write access to database `placementpilot` and your IP is allowed under **Network Access**.
+2. Set `DATABASE_URL` in `backend/.env` with your Atlas SRV connection string (including database name `/placementpilot`).
+3. Generate the Prisma client, sync indexes/collections, and seed the default Placement Officer account:
 
 ```bash
+npm --prefix backend run db:generate
 npm run db:push
 npm run db:seed
 ```
