@@ -1,0 +1,570 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import {
+  Sparkles,
+  CheckCircle2,
+  Play,
+  ShieldCheck,
+  AlertCircle,
+  Loader2,
+  ArrowRight,
+  FileCode2,
+} from 'lucide-react';
+import { apiRequest } from '../api/client';
+import StatusBadge from '../components/StatusBadge';
+
+const MODEL_OPTIONS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
+
+export default function Analysis() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const [companies, setCompanies] = useState([]);
+  const [selectedId, setSelectedId] = useState(searchParams.get('companyId') || '');
+  const [company, setCompany] = useState(null);
+  const [aiConfig, setAiConfig] = useState({ geminiConfigured: false, defaultModel: 'gemini-2.5-flash' });
+  const [selectedModel, setSelectedModel] = useState('gemini-2.5-flash');
+
+  // Editable criteria form
+  const [form, setForm] = useState({
+    minimumTenthPercentage: '',
+    minimumTwelfthPercentage: '',
+    minimumDiplomaPercentage: '',
+    minimumCgpa: '',
+    eligibleDepartments: '',
+    allowActiveArrears: 'UNSPECIFIED',
+    maxBacklogHistory: '',
+    requiredSkills: '',
+  });
+
+  const [extracting, setExtracting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [progressStage, setProgressStage] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [latestExecution, setLatestExecution] = useState(null);
+
+  const hydrateCriteriaForm = (criteria) => {
+    if (!criteria) {
+      setForm({
+        minimumTenthPercentage: '',
+        minimumTwelfthPercentage: '',
+        minimumDiplomaPercentage: '',
+        minimumCgpa: '',
+        eligibleDepartments: '',
+        allowActiveArrears: 'UNSPECIFIED',
+        maxBacklogHistory: '',
+        requiredSkills: '',
+      });
+      return;
+    }
+
+    setForm({
+      minimumTenthPercentage: criteria.minimumTenthPercentage ?? '',
+      minimumTwelfthPercentage: criteria.minimumTwelfthPercentage ?? '',
+      minimumDiplomaPercentage: criteria.minimumDiplomaPercentage ?? '',
+      minimumCgpa: criteria.minimumCgpa ?? '',
+      eligibleDepartments: Array.isArray(criteria.eligibleDepartments)
+        ? criteria.eligibleDepartments.join(', ')
+        : '',
+      allowActiveArrears:
+        criteria.allowActiveArrears === true
+          ? 'TRUE'
+          : criteria.allowActiveArrears === false
+            ? 'FALSE'
+            : 'UNSPECIFIED',
+      maxBacklogHistory: criteria.maxBacklogHistory ?? '',
+      requiredSkills: Array.isArray(criteria.requiredSkills)
+        ? criteria.requiredSkills.join(', ')
+        : '',
+    });
+  };
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [compRes, aiRes] = await Promise.all([
+          apiRequest('/companies'),
+          apiRequest('/companies/ai-config'),
+        ]);
+        setCompanies(compRes.companies);
+        setAiConfig(aiRes);
+        setSelectedModel(aiRes.defaultModel || 'gemini-2.5-flash');
+
+        const paramId = searchParams.get('companyId');
+        const initialId = paramId || (compRes.companies[0]?.id ? String(compRes.companies[0].id) : '');
+        setSelectedId(initialId);
+      } catch (err) {
+        setError(err.message);
+      }
+    })();
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setCompany(null);
+      return;
+    }
+    (async () => {
+      setError('');
+      setSuccess('');
+      setLatestExecution(null);
+      try {
+        const data = await apiRequest(`/companies/${selectedId}`);
+        setCompany(data.company);
+        hydrateCriteriaForm(data.company.criteria);
+      } catch (err) {
+        setError(err.message);
+      }
+    })();
+  }, [selectedId]);
+
+  const handleSelectCompany = (id) => {
+    setSelectedId(id);
+    setSearchParams({ companyId: id });
+  };
+
+  const handleExtractGemini = async () => {
+    if (!company) return;
+    setExtracting(true);
+    setError('');
+    setSuccess('');
+    setProgressStage('Sending untrusted recruitment document to Gemini AI with strict schema guard...');
+    try {
+      const res = await apiRequest(`/companies/${company.id}/extract`, {
+        method: 'POST',
+        body: { model: selectedModel },
+      });
+      hydrateCriteriaForm(res.criteria);
+      setCompany((prev) => ({ ...prev, criteria: res.criteria }));
+      setSuccess(
+        `Criteria extracted using ${res.criteria.extractionModel}. Review the fields below and click "Approve Criteria" before running analysis.`
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExtracting(false);
+      setProgressStage('');
+    }
+  };
+
+  const toNullableFloat = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+
+  const handleSaveCriteria = async (approve = false) => {
+    if (!company) return;
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      const depts = form.eligibleDepartments
+        .split(',')
+        .map((d) => d.trim().toUpperCase())
+        .filter(Boolean);
+      const skills = form.requiredSkills
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const payload = {
+        minimumTenthPercentage: toNullableFloat(form.minimumTenthPercentage),
+        minimumTwelfthPercentage: toNullableFloat(form.minimumTwelfthPercentage),
+        minimumDiplomaPercentage: toNullableFloat(form.minimumDiplomaPercentage),
+        minimumCgpa: toNullableFloat(form.minimumCgpa),
+        eligibleDepartments: depts.length > 0 ? depts : null,
+        allowActiveArrears:
+          form.allowActiveArrears === 'TRUE'
+            ? true
+            : form.allowActiveArrears === 'FALSE'
+              ? false
+              : null,
+        maxBacklogHistory:
+          form.maxBacklogHistory === '' ? null : Math.trunc(Number(form.maxBacklogHistory)),
+        requiredSkills: skills.length > 0 ? skills : null,
+        isApproved: approve,
+      };
+
+      const res = await apiRequest(`/companies/${company.id}/criteria`, {
+        method: 'PUT',
+        body: payload,
+      });
+      setCompany((prev) => ({ ...prev, criteria: res.criteria }));
+      setSuccess(
+        approve
+          ? 'Eligibility criteria approved! You can now run the deterministic eligibility engine.'
+          : 'Criteria saved as draft. Click "Approve Criteria" when ready.'
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRunAnalysis = async () => {
+    if (!company) return;
+    setRunning(true);
+    setError('');
+    setSuccess('');
+    setProgressStage('Evaluating all student records against approved criteria using deterministic engine...');
+    try {
+      const res = await apiRequest(`/analysis/run/${company.id}`, {
+        method: 'POST',
+      });
+      setLatestExecution(res.execution);
+      setSuccess('Analysis completed! Review categorized results and approve before exporting.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRunning(false);
+      setProgressStage('');
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      {/* Company Selector Header */}
+      {companies.length === 0 ? (
+        <div className="glass-card p-10 text-center space-y-3">
+          <Sparkles className="w-8 h-8 text-slate-500 mx-auto" />
+          <p className="text-sm text-slate-300 font-medium">
+            No companies added yet. Add your first company to begin placement analysis.
+          </p>
+          <Link to="/companies" className="btn-primary text-xs py-2">
+            Go to Company Management <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      ) : (
+      <div className="glass-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex-1">
+          <label className="block text-xs font-medium text-slate-400 mb-1.5">
+            Select Company Drive for AI Extraction & Eligibility Analysis
+          </label>
+          <select
+            value={selectedId}
+            onChange={(e) => handleSelectCompany(e.target.value)}
+            className="input-field max-w-md"
+          >
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} — {c.jobRole}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">Gemini Model</label>
+            <select
+              value={selectedModel}
+              onChange={(e) => setSelectedModel(e.target.value)}
+              className="input-field py-2 text-xs font-mono"
+            >
+              {MODEL_OPTIONS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="pt-4">
+            <button
+              onClick={handleExtractGemini}
+              disabled={!company || extracting}
+              className="btn-primary text-xs"
+            >
+              {extracting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              {extracting ? 'Extracting...' : 'Extract with Gemini AI'}
+            </button>
+          </div>
+        </div>
+      </div>
+      )}
+
+      {!aiConfig.geminiConfigured && (
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>
+            <code>GEMINI_API_KEY</code> is not set in <code>backend/.env</code>. You can still review/edit and approve criteria manually below, or add a Gemini key to run live AI extraction.
+          </span>
+        </div>
+      )}
+
+      {progressStage && (
+        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-sm flex items-center gap-3">
+          <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
+          <span>{progressStage}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {success && (
+        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm flex items-start gap-2.5">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {company && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left: Raw Document + AI JSON */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="glass-card p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-white">Submitted Recruitment Document</h3>
+                <StatusBadge status={company.sourceType} />
+              </div>
+              <pre className="p-3.5 rounded-xl bg-[#070B18] border border-slate-800 text-xs text-slate-300 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto leading-relaxed">
+                {company.rawRequirementsText}
+              </pre>
+            </div>
+
+            {company.criteria?.rawAiOutput && (
+              <div className="glass-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                    <FileCode2 className="w-4 h-4 text-violet-400" />
+                    Validated Gemini JSON Output
+                  </h3>
+                  <span className="text-[11px] font-mono text-indigo-300">
+                    {company.criteria.extractionModel}
+                  </span>
+                </div>
+                <pre className="p-3.5 rounded-xl bg-[#070B18] border border-slate-800 text-xs text-indigo-200 font-mono overflow-x-auto">
+                  {JSON.stringify(company.criteria.rawAiOutput, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Editable Criteria Review + Approval + Run */}
+          <div className="lg:col-span-7 glass-card p-6 space-y-5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 className="text-base font-bold text-white">Review & Edit Extracted Criteria</h3>
+                <p className="text-xs text-slate-400">
+                  Unspecified criteria remain null and are not enforced. Approve before executing.
+                </p>
+              </div>
+              {company.criteria?.isApproved ? (
+                <StatusBadge status="APPROVED" label="Criteria Approved" />
+              ) : (
+                <StatusBadge status="AWAITING_APPROVAL" label="Review Required" />
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Minimum 10th Percentage
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={form.minimumTenthPercentage}
+                  onChange={(e) => setForm((p) => ({ ...p, minimumTenthPercentage: e.target.value }))}
+                  placeholder="null (not required)"
+                  className="input-field"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Minimum 12th Percentage
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={form.minimumTwelfthPercentage}
+                  onChange={(e) => setForm((p) => ({ ...p, minimumTwelfthPercentage: e.target.value }))}
+                  placeholder="null (not required)"
+                  className="input-field"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Minimum Diploma % (Optional)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={form.minimumDiplomaPercentage}
+                  onChange={(e) => setForm((p) => ({ ...p, minimumDiplomaPercentage: e.target.value }))}
+                  placeholder="null (not required)"
+                  className="input-field"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Minimum CGPA (0 - 10)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="10"
+                  value={form.minimumCgpa}
+                  onChange={(e) => setForm((p) => ({ ...p, minimumCgpa: e.target.value }))}
+                  placeholder="null (not required)"
+                  className="input-field"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Eligible Departments (comma-separated, leave blank for all)
+                </label>
+                <input
+                  value={form.eligibleDepartments}
+                  onChange={(e) => setForm((p) => ({ ...p, eligibleDepartments: e.target.value }))}
+                  placeholder="CSE, IT, ECE"
+                  className="input-field"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Active Arrears Policy
+                </label>
+                <select
+                  value={form.allowActiveArrears}
+                  onChange={(e) => setForm((p) => ({ ...p, allowActiveArrears: e.target.value }))}
+                  className="input-field"
+                >
+                  <option value="UNSPECIFIED">Unspecified (null)</option>
+                  <option value="FALSE">Not Allowed (0 active arrears)</option>
+                  <option value="TRUE">Allowed</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Max Backlog History
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.maxBacklogHistory}
+                  onChange={(e) => setForm((p) => ({ ...p, maxBacklogHistory: e.target.value }))}
+                  placeholder="null (no limit)"
+                  className="input-field"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Required Skills (comma-separated, optional)
+                </label>
+                <input
+                  value={form.requiredSkills}
+                  onChange={(e) => setForm((p) => ({ ...p, requiredSkills: e.target.value }))}
+                  placeholder="Python, SQL"
+                  className="input-field"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveCriteria(false)}
+                  className="btn-secondary text-xs"
+                >
+                  Save Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveCriteria(true)}
+                  className="btn-secondary border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 text-xs"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  Approve Criteria
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={running || !company.criteria?.isApproved}
+                onClick={handleRunAnalysis}
+                className="btn-primary text-xs"
+              >
+                {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                {running ? 'Analyzing Database...' : 'Run Eligibility Analysis'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Latest Execution Result Summary */}
+      {latestExecution && (
+        <div className="glass-card p-6 border-indigo-500/30 animate-slide-up">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Analysis Complete — {latestExecution.company?.name}
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Processed {latestExecution.totalProcessed} students deterministically
+              </p>
+            </div>
+            <button
+              onClick={() => navigate(`/results?executionId=${latestExecution.id}`)}
+              className="btn-primary text-xs"
+            >
+              Open Results & Approval Gate <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+              <div className="text-xs text-emerald-300 font-medium">Eligible Students</div>
+              <div className="text-2xl font-bold text-white mt-1">
+                {latestExecution.eligibleCount}
+              </div>
+            </div>
+            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/25">
+              <div className="text-xs text-rose-300 font-medium">Ineligible Students</div>
+              <div className="text-2xl font-bold text-white mt-1">
+                {latestExecution.ineligibleCount}
+              </div>
+            </div>
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25">
+              <div className="text-xs text-amber-300 font-medium">Manual Verification</div>
+              <div className="text-2xl font-bold text-white mt-1">
+                {latestExecution.manualVerificationCount}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

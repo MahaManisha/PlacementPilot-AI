@@ -1,0 +1,772 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Search,
+  FileSpreadsheet,
+  Plus,
+  RefreshCw,
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  Edit3,
+  UploadCloud,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+import { apiRequest } from '../api/client';
+import StatusBadge from '../components/StatusBadge';
+import Modal from '../components/Modal';
+
+const EMPTY_STUDENT = {
+  registerNumber: '',
+  name: '',
+  email: '',
+  department: 'CSE',
+  tenthPercentage: '',
+  twelfthPercentage: '',
+  diplomaPercentage: '',
+  cgpa: '',
+  activeArrears: '0',
+  backlogHistory: '0',
+  skills: '',
+};
+
+export default function Students() {
+  const [students, setStudents] = useState([]);
+  const [summary, setSummary] = useState({ total: 0, valid: 0, incomplete: 0, invalid: 0 });
+  const [departments, setDepartments] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+
+  const [search, setSearch] = useState('');
+  const [department, setDepartment] = useState('ALL');
+  const [validationStatus, setValidationStatus] = useState('ALL');
+  const [arrears, setArrears] = useState('ALL');
+  const [page, setPage] = useState(1);
+
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState({ type: '', message: '' });
+
+  // Modals
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [sheetConfig, setSheetConfig] = useState({
+    spreadsheetId: '',
+    range: 'Students!A:K',
+    googleConfigured: false,
+    serviceAccountEmail: null,
+  });
+  const [sheetBusy, setSheetBusy] = useState(false);
+
+  const [formModalOpen, setFormModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [formState, setFormState] = useState(EMPTY_STUDENT);
+  const [formBusy, setFormBusy] = useState(false);
+
+  const [viewStudent, setViewStudent] = useState(null);
+
+  const fetchStudents = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: '20',
+      });
+      if (search.trim()) params.set('search', search.trim());
+      if (department !== 'ALL') params.set('department', department);
+      if (validationStatus !== 'ALL') params.set('validationStatus', validationStatus);
+      if (arrears !== 'ALL') params.set('arrears', arrears);
+
+      const data = await apiRequest(`/students?${params.toString()}`);
+      setStudents(data.students);
+      setSummary(data.summary);
+      setDepartments(data.departments);
+      setPagination(data.pagination);
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, department, validationStatus, arrears]);
+
+  const fetchSheetConfig = async () => {
+    try {
+      const data = await apiRequest('/students/sheets/config');
+      setSheetConfig({
+        spreadsheetId: data.spreadsheetId || '',
+        range: data.range || 'Students!A:K',
+        googleConfigured: Boolean(data.googleConfigured),
+        serviceAccountEmail: data.serviceAccountEmail || null,
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    fetchStudents();
+  }, [fetchStudents]);
+
+  useEffect(() => {
+    fetchSheetConfig();
+  }, []);
+
+  const handleSaveSheetConfig = async (e) => {
+    e.preventDefault();
+    setSheetBusy(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await apiRequest('/students/sheets/connect', {
+        method: 'POST',
+        body: {
+          spreadsheetId: sheetConfig.spreadsheetId,
+          range: sheetConfig.range,
+        },
+      });
+      setSheetConfig((prev) => ({
+        ...prev,
+        spreadsheetId: res.spreadsheetId,
+        range: res.range,
+      }));
+      setFeedback({ type: 'success', message: res.message });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
+  const handleImportFromSheet = async () => {
+    setSheetBusy(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await apiRequest('/students/sheets/import', {
+        method: 'POST',
+        body: {
+          spreadsheetId: sheetConfig.spreadsheetId,
+          range: sheetConfig.range,
+        },
+      });
+      setFeedback({ type: 'success', message: res.message });
+      setSheetModalOpen(false);
+      fetchStudents();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
+  const handleRevalidateAll = async () => {
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await apiRequest('/students/revalidate-all', { method: 'POST' });
+      setFeedback({ type: 'success', message: res.message });
+      fetchStudents();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    }
+  };
+
+  const openAddModal = () => {
+    setEditingStudent(null);
+    setFormState(EMPTY_STUDENT);
+    setFormModalOpen(true);
+  };
+
+  const openEditModal = (s) => {
+    setEditingStudent(s);
+    setFormState({
+      registerNumber: s.registerNumber || '',
+      name: s.name || '',
+      email: s.email || '',
+      department: s.department || '',
+      tenthPercentage: s.tenthPercentage ?? '',
+      twelfthPercentage: s.twelfthPercentage ?? '',
+      diplomaPercentage: s.diplomaPercentage ?? '',
+      cgpa: s.cgpa ?? '',
+      activeArrears: s.activeArrears ?? '',
+      backlogHistory: s.backlogHistory ?? '',
+      skills: Array.isArray(s.skills) ? s.skills.join(', ') : '',
+    });
+    setFormModalOpen(true);
+  };
+
+  const toNullableNum = (v) => {
+    if (v === '' || v === null || v === undefined) return null;
+    const n = Number(v);
+    return Number.isNaN(n) ? null : n;
+  };
+
+  const handleSaveStudent = async (e) => {
+    e.preventDefault();
+    setFormBusy(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const payload = {
+        registerNumber: formState.registerNumber,
+        name: formState.name,
+        email: formState.email || null,
+        department: formState.department || null,
+        tenthPercentage: toNullableNum(formState.tenthPercentage),
+        twelfthPercentage: toNullableNum(formState.twelfthPercentage),
+        diplomaPercentage: toNullableNum(formState.diplomaPercentage),
+        cgpa: toNullableNum(formState.cgpa),
+        activeArrears: toNullableNum(formState.activeArrears),
+        backlogHistory: toNullableNum(formState.backlogHistory),
+        skills: formState.skills
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+      };
+
+      if (editingStudent) {
+        await apiRequest(`/students/${editingStudent.id}`, { method: 'PUT', body: payload });
+        setFeedback({ type: 'success', message: `Updated ${payload.registerNumber}.` });
+      } else {
+        await apiRequest('/students', { method: 'POST', body: payload });
+        setFeedback({ type: 'success', message: `Added ${payload.registerNumber}.` });
+      }
+      setFormModalOpen(false);
+      fetchStudents();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    } finally {
+      setFormBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      {/* Header Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-white">Master Student Database</h2>
+          <p className="text-sm text-slate-400">
+            {summary.total} students · <span className="text-emerald-400">{summary.valid} valid</span> ·{' '}
+            <span className="text-amber-400">{summary.incomplete + summary.invalid} missing/invalid fields</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button onClick={handleRevalidateAll} className="btn-secondary text-xs">
+            <RefreshCw className="w-3.5 h-3.5" />
+            Validate Records
+          </button>
+          <button onClick={() => setSheetModalOpen(true)} className="btn-secondary text-xs">
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+            Google Sheets Import
+          </button>
+          <button onClick={openAddModal} className="btn-primary text-xs">
+            <Plus className="w-4 h-4" />
+            Add Student
+          </button>
+        </div>
+      </div>
+
+      {feedback.message && (
+        <div
+          className={`p-4 rounded-xl border text-sm flex items-center justify-between ${
+            feedback.type === 'error'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+          }`}
+        >
+          <span>{feedback.message}</span>
+          <button onClick={() => setFeedback({ type: '', message: '' })} className="text-xs underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Search & Filter Bar */}
+      <div className="glass-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search Reg No, Name, Email..."
+            className="input-field pl-10"
+          />
+        </div>
+
+        <select
+          value={department}
+          onChange={(e) => {
+            setDepartment(e.target.value);
+            setPage(1);
+          }}
+          className="input-field"
+        >
+          <option value="ALL">All Departments</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={validationStatus}
+          onChange={(e) => {
+            setValidationStatus(e.target.value);
+            setPage(1);
+          }}
+          className="input-field"
+        >
+          <option value="ALL">All Validation States</option>
+          <option value="VALID">Valid Records</option>
+          <option value="INCOMPLETE">Incomplete (Missing Data)</option>
+          <option value="INVALID">Invalid Values</option>
+        </select>
+
+        <select
+          value={arrears}
+          onChange={(e) => {
+            setArrears(e.target.value);
+            setPage(1);
+          }}
+          className="input-field"
+        >
+          <option value="ALL">All Arrear Statuses</option>
+          <option value="NONE">0 Active Arrears</option>
+          <option value="HAS_ARREARS">Has Active Arrears</option>
+          <option value="UNKNOWN">Missing Arrear Info</option>
+        </select>
+      </div>
+
+      {/* Students Table */}
+      <div className="glass-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-800 bg-slate-900/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <th className="py-3.5 px-4">Register No</th>
+                <th className="py-3.5 px-4">Student</th>
+                <th className="py-3.5 px-4">Dept</th>
+                <th className="py-3.5 px-4">10th %</th>
+                <th className="py-3.5 px-4">12th / Dip %</th>
+                <th className="py-3.5 px-4">CGPA</th>
+                <th className="py-3.5 px-4">Arrears</th>
+                <th className="py-3.5 px-4">Validation</th>
+                <th className="py-3.5 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70 text-sm">
+              {loading ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                    Loading student records...
+                  </td>
+                </tr>
+              ) : students.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 px-4 text-center">
+                    {summary.total === 0 ? (
+                      <div className="flex flex-col items-center gap-3">
+                        <FileSpreadsheet className="w-8 h-8 text-slate-500" />
+                        <p className="text-sm text-slate-300 font-medium">
+                          No students registered yet. Connect your master Google Sheet to import student records.
+                        </p>
+                        <button
+                          onClick={() => setSheetModalOpen(true)}
+                          className="btn-primary text-xs py-2"
+                        >
+                          <FileSpreadsheet className="w-4 h-4" />
+                          Connect Master Google Sheet
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">
+                        No students match the current filter criteria.
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                students.map((s) => (
+                  <tr key={s.id} className="hover:bg-slate-800/30 transition-colors">
+                    <td className="py-3 px-4 font-mono text-xs text-indigo-300 font-semibold">
+                      {s.registerNumber}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-medium text-white">{s.name}</div>
+                      <div className="text-xs text-slate-400">{s.email || '— missing email —'}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      {s.department ? (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-800 text-xs font-medium text-slate-200">
+                          {s.department}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-amber-400">Missing</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs">
+                      {s.tenthPercentage ?? <span className="text-amber-400">Missing</span>}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs">
+                      {s.twelfthPercentage !== null
+                        ? `${s.twelfthPercentage}%`
+                        : s.diplomaPercentage !== null
+                          ? `${s.diplomaPercentage}% (Dip)`
+                          : <span className="text-amber-400">Missing</span>}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs font-semibold">
+                      {s.cgpa ?? <span className="text-amber-400">Missing</span>}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs">
+                      {s.activeArrears === null ? (
+                        <span className="text-amber-400">Missing</span>
+                      ) : s.activeArrears > 0 ? (
+                        <span className="text-rose-400 font-semibold">{s.activeArrears}</span>
+                      ) : (
+                        <span className="text-emerald-400">0</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <StatusBadge status={s.validationStatus} />
+                    </td>
+                    <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                      <button
+                        onClick={() => setViewStudent(s)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                        title="View Academic Profile"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => openEditModal(s)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-blue-300 hover:bg-slate-800"
+                        title="Edit Student"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-800 bg-slate-900/40 text-xs text-slate-400">
+          <span>
+            Showing page {pagination.page} of {pagination.totalPages} ({pagination.total} records)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="btn-secondary py-1.5 px-2.5 text-xs"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Prev
+            </button>
+            <button
+              disabled={page >= pagination.totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              className="btn-secondary py-1.5 px-2.5 text-xs"
+            >
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Google Sheets Connect & Import Modal */}
+      <Modal
+        open={sheetModalOpen}
+        onClose={() => setSheetModalOpen(false)}
+        title="Master Google Sheet Integration"
+        subtitle="Connect and import student records from your read-only master Google Sheet"
+      >
+        <div className="space-y-4">
+          <div
+            className={`p-3.5 rounded-xl border text-xs ${
+              sheetConfig.googleConfigured
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+            }`}
+          >
+            {sheetConfig.googleConfigured ? (
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Google Service Account Configured</p>
+                  <p className="mt-0.5 text-emerald-200/80">
+                    Share your Master Google Sheet (Viewer access) with:{' '}
+                    <code className="font-mono bg-black/30 px-1.5 py-0.5 rounded">
+                      {sheetConfig.serviceAccountEmail}
+                    </code>
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Google Service Account Credentials Not Found</p>
+                  <p className="mt-0.5">
+                    Add <code>GOOGLE_CREDENTIALS_PATH</code> (or service account JSON env vars) to{' '}
+                    <code>backend/.env</code> to enable live Google Sheets import & export.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleSaveSheetConfig} className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Master Google Spreadsheet ID or URL
+              </label>
+              <input
+                type="text"
+                required
+                value={sheetConfig.spreadsheetId}
+                onChange={(e) => setSheetConfig((p) => ({ ...p, spreadsheetId: e.target.value }))}
+                placeholder="https://docs.google.com/spreadsheets/d/... or Spreadsheet ID"
+                className="input-field"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Sheet Range</label>
+              <input
+                type="text"
+                required
+                value={sheetConfig.range}
+                onChange={(e) => setSheetConfig((p) => ({ ...p, range: e.target.value }))}
+                placeholder="Students!A:K"
+                className="input-field font-mono"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Expected columns: Register Number, Name, Email, Department, 10th %, 12th %, Diploma %, CGPA, Active Arrears, Backlog History, Skills
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button type="submit" disabled={sheetBusy} className="btn-secondary">
+                Save Connection
+              </button>
+              <button
+                type="button"
+                disabled={sheetBusy || !sheetConfig.spreadsheetId}
+                onClick={handleImportFromSheet}
+                className="btn-primary"
+              >
+                <UploadCloud className="w-4 h-4" />
+                {sheetBusy ? 'Importing...' : 'Import Students Now'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </Modal>
+
+      {/* Add / Edit Student Modal */}
+      <Modal
+        open={formModalOpen}
+        onClose={() => setFormModalOpen(false)}
+        title={editingStudent ? `Edit Student — ${editingStudent.registerNumber}` : 'Add New Student'}
+        subtitle="Academic fields left blank will be flagged for Manual Verification during analysis."
+      >
+        <form onSubmit={handleSaveStudent} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Register Number *</label>
+            <input
+              required
+              disabled={Boolean(editingStudent)}
+              value={formState.registerNumber}
+              onChange={(e) => setFormState((p) => ({ ...p, registerNumber: e.target.value }))}
+              className="input-field font-mono"
+              placeholder="2022CSE001"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Full Name *</label>
+            <input
+              required
+              value={formState.name}
+              onChange={(e) => setFormState((p) => ({ ...p, name: e.target.value }))}
+              className="input-field"
+              placeholder="Aarav Sharma"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Email</label>
+            <input
+              type="email"
+              value={formState.email}
+              onChange={(e) => setFormState((p) => ({ ...p, email: e.target.value }))}
+              className="input-field"
+              placeholder="aarav@campus.edu"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Department</label>
+            <input
+              value={formState.department}
+              onChange={(e) => setFormState((p) => ({ ...p, department: e.target.value }))}
+              className="input-field"
+              placeholder="CSE, IT, ECE, MECH..."
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">10th Percentage</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="100"
+              value={formState.tenthPercentage}
+              onChange={(e) => setFormState((p) => ({ ...p, tenthPercentage: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">12th Percentage</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="100"
+              value={formState.twelfthPercentage}
+              onChange={(e) => setFormState((p) => ({ ...p, twelfthPercentage: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Diploma % (Optional)</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="100"
+              value={formState.diplomaPercentage}
+              onChange={(e) => setFormState((p) => ({ ...p, diplomaPercentage: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">CGPA (0 - 10)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max="10"
+              value={formState.cgpa}
+              onChange={(e) => setFormState((p) => ({ ...p, cgpa: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Active Arrears</label>
+            <input
+              type="number"
+              min="0"
+              value={formState.activeArrears}
+              onChange={(e) => setFormState((p) => ({ ...p, activeArrears: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Backlog History</label>
+            <input
+              type="number"
+              min="0"
+              value={formState.backlogHistory}
+              onChange={(e) => setFormState((p) => ({ ...p, backlogHistory: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Skills (comma-separated)
+            </label>
+            <input
+              value={formState.skills}
+              onChange={(e) => setFormState((p) => ({ ...p, skills: e.target.value }))}
+              className="input-field"
+              placeholder="Python, React, SQL"
+            />
+          </div>
+
+          <div className="sm:col-span-2 flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setFormModalOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={formBusy} className="btn-primary">
+              {formBusy ? 'Saving...' : editingStudent ? 'Save Changes' : 'Create Student'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Academic Profile Detail Modal */}
+      <Modal
+        open={Boolean(viewStudent)}
+        onClose={() => setViewStudent(null)}
+        title={viewStudent ? `${viewStudent.name} (${viewStudent.registerNumber})` : ''}
+        subtitle={viewStudent?.email || 'No email on file'}
+      >
+        {viewStudent && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <StatusBadge status={viewStudent.validationStatus} />
+              <span className="text-xs text-slate-400">Source: {viewStudent.source}</span>
+            </div>
+
+            {viewStudent.validationIssues?.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+                <p className="font-semibold mb-1">Validation Issues Detected:</p>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {viewStudent.validationIssues.map((iss, idx) => (
+                    <li key={idx}>{iss}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+              {[
+                ['Department', viewStudent.department || 'Missing'],
+                ['10th %', viewStudent.tenthPercentage ?? 'Missing'],
+                ['12th %', viewStudent.twelfthPercentage ?? 'Missing'],
+                ['Diploma %', viewStudent.diplomaPercentage ?? 'N/A'],
+                ['CGPA', viewStudent.cgpa ?? 'Missing'],
+                ['Active Arrears', viewStudent.activeArrears ?? 'Missing'],
+                ['Backlog History', viewStudent.backlogHistory ?? 'N/A'],
+              ].map(([k, v]) => (
+                <div key={k} className="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+                  <div className="text-[11px] text-slate-400">{k}</div>
+                  <div className="font-mono font-semibold text-white mt-0.5">{String(v)}</div>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <div className="text-xs font-medium text-slate-400 mb-1.5">Technical Skills</div>
+              <div className="flex flex-wrap gap-1.5">
+                {viewStudent.skills?.length > 0 ? (
+                  viewStudent.skills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-xs text-indigo-200"
+                    >
+                      {skill}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-slate-500">No skills listed</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model PlacementOfficer {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("PLACEMENT_OFFICER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  companies  Company[]
+  executions AnalysisExecution[] @relation("ExecutionInitiator")
+  approvals  AnalysisExecution[] @relation("ExecutionApprover")
+  auditLogs  AuditLog[]
+}
+
+model Student {
+  id                Int      @id @default(autoincrement())
+  registerNumber    String   @unique
+  name              String
+  email             String?
+  department        String?
+  tenthPercentage   Float?
+  twelfthPercentage Float?
+  diplomaPercentage Float?
+  cgpa              Float?
+  activeArrears     Int?
+  backlogHistory    Int?
+  skills            String   @default("[]")
+  source            String   @default("SEED")
+  validationStatus  String   @default("VALID")
+  validationIssues  String   @default("[]")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  results EligibilityResult[]
+
+  @@index([department])
+  @@index([validationStatus])
+}
+
+model Company {
+  id                  Int      @id @default(autoincrement())
+  name                String
+  jobRole             String
+  rawRequirementsText String
+  sourceType          String   @default("TEXT")
+  pdfFileName         String?
+  createdById         Int?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  createdBy  PlacementOfficer?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  criteria   EligibilityCriteria?
+  executions AnalysisExecution[]
+}
+
+model EligibilityCriteria {
+  id                       Int       @id @default(autoincrement())
+  companyId                Int       @unique
+  minimumTenthPercentage   Float?
+  minimumTwelfthPercentage Float?
+  minimumDiplomaPercentage Float?
+  minimumCgpa              Float?
+  eligibleDepartments      String?
+  allowActiveArrears       Boolean?
+  maxBacklogHistory        Int?
+  requiredSkills           String?
+  rawAiOutput              String?
+  extractionModel          String?
+  extractionStatus         String    @default("EXTRACTED")
+  isApproved               Boolean   @default(false)
+  approvedAt               DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  executions AnalysisExecution[]
+}
+
+model AnalysisExecution {
+  id                      Int       @id @default(autoincrement())
+  companyId               Int
+  criteriaId              Int
+  officerId               Int?
+  status                  String    @default("PENDING")
+  totalProcessed          Int       @default(0)
+  eligibleCount           Int       @default(0)
+  ineligibleCount         Int       @default(0)
+  manualVerificationCount Int       @default(0)
+  officerApproved         Boolean   @default(false)
+  approvedById            Int?
+  approvedAt              DateTime?
+  generatedSheetId        String?
+  generatedSheetUrl       String?
+  errorMessage            String?
+  startedAt               DateTime  @default(now())
+  completedAt             DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  criteria   EligibilityCriteria @relation(fields: [criteriaId], references: [id], onDelete: Cascade)
+  officer    PlacementOfficer?   @relation("ExecutionInitiator", fields: [officerId], references: [id], onDelete: SetNull)
+  approvedBy PlacementOfficer?   @relation("ExecutionApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  results    EligibilityResult[]
+
+  @@index([companyId])
+  @@index([status])
+}
+
+model EligibilityResult {
+  id          Int      @id @default(autoincrement())
+  executionId Int
+  studentId   Int
+  status      String
+  reasons     String   @default("[]")
+  explanation String
+  evaluatedAt DateTime @default(now())
+
+  execution AnalysisExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  student   Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([executionId, studentId])
+  @@index([executionId, status])
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  officerId  Int?
+  action     String
+  entityType String
+  entityId   String?
+  details    String?
+  createdAt  DateTime @default(now())
+
+  officer PlacementOfficer? @relation(fields: [officerId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
