@@ -51,9 +51,11 @@ export default function Students() {
     spreadsheetId: '',
     range: 'Students!A:K',
     googleConfigured: false,
-    serviceAccountEmail: null,
+    authMode: 'UNCONFIGURED',
   });
   const [sheetBusy, setSheetBusy] = useState(false);
+  const [syncPreview, setSyncPreview] = useState(null);
+  const [confirmRetainMongo, setConfirmRetainMongo] = useState(false);
 
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState(null);
@@ -93,7 +95,7 @@ export default function Students() {
         spreadsheetId: data.spreadsheetId || '',
         range: data.range || 'Students!A:K',
         googleConfigured: Boolean(data.googleConfigured),
-        serviceAccountEmail: data.serviceAccountEmail || null,
+        authMode: data.authMode || 'UNCONFIGURED',
       });
     } catch {
       // ignore
@@ -133,6 +135,65 @@ export default function Students() {
     }
   };
 
+  const handlePreviewSheetSync = async () => {
+    setSheetBusy(true);
+    setFeedback({ type: '', message: '' });
+    setSyncPreview(null);
+    setConfirmRetainMongo(false);
+    try {
+      const res = await apiRequest('/students/sheets/preview', {
+        method: 'POST',
+        body: {
+          spreadsheetId: sheetConfig.spreadsheetId,
+          range: sheetConfig.range,
+        },
+      });
+      setSyncPreview(res);
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
+  const handleResolveConflictsRetain = async () => {
+    if (!confirmRetainMongo) {
+      setFeedback({
+        type: 'error',
+        message: 'Please check the confirmation box before retaining MongoDB values.',
+      });
+      return;
+    }
+    setSheetBusy(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await apiRequest('/students/sheets/resolve-conflicts', {
+        method: 'POST',
+        body: {
+          spreadsheetId: sheetConfig.spreadsheetId,
+          range: sheetConfig.range,
+          resolutionPolicy: 'RETAIN_MONGODB',
+          confirm: true,
+        },
+      });
+      setFeedback({ type: 'success', message: res.message });
+      setConfirmRetainMongo(false);
+      // Refresh preview to clearly separate resolved vs unresolved conflicts
+      const refreshed = await apiRequest('/students/sheets/preview', {
+        method: 'POST',
+        body: {
+          spreadsheetId: sheetConfig.spreadsheetId,
+          range: sheetConfig.range,
+        },
+      });
+      setSyncPreview(refreshed);
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message });
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
   const handleImportFromSheet = async () => {
     setSheetBusy(true);
     setFeedback({ type: '', message: '' });
@@ -142,9 +203,12 @@ export default function Students() {
         body: {
           spreadsheetId: sheetConfig.spreadsheetId,
           range: sheetConfig.range,
+          overwriteConflicts: false,
         },
       });
       setFeedback({ type: 'success', message: res.message });
+      setSyncPreview(null);
+      setConfirmRetainMongo(false);
       setSheetModalOpen(false);
       fetchStudents();
     } catch (err) {
@@ -495,12 +559,9 @@ export default function Students() {
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Google Service Account Configured</p>
+                  <p className="font-semibold">Google Apps Script Web App Connected</p>
                   <p className="mt-0.5 text-emerald-200/80">
-                    Share your Master Google Sheet (Viewer access) with:{' '}
-                    <code className="font-mono bg-black/30 px-1.5 py-0.5 rounded">
-                      {sheetConfig.serviceAccountEmail}
-                    </code>
+                    Your backend is authenticated with the deployed Apps Script bridge (<code>SpreadsheetApp</code> &amp; <code>DriveApp</code>). Ensure your Google account can view the Master Sheet.
                   </p>
                 </div>
               </div>
@@ -508,10 +569,10 @@ export default function Students() {
               <div className="flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Google Service Account Credentials Not Found</p>
+                  <p className="font-semibold">Google Apps Script Web App Not Configured</p>
                   <p className="mt-0.5">
-                    Add <code>GOOGLE_CREDENTIALS_PATH</code> (or service account JSON env vars) to{' '}
-                    <code>backend/.env</code> to enable live Google Sheets import & export.
+                    Set <code>GOOGLE_APPS_SCRIPT_URL</code> and <code>APPS_SCRIPT_SECRET</code> in{' '}
+                    <code>backend/.env</code> to enable live Google Sheets import &amp; export.
                   </p>
                 </div>
               </div>
@@ -548,21 +609,137 @@ export default function Students() {
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button type="submit" disabled={sheetBusy} className="btn-secondary">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button type="submit" disabled={sheetBusy} className="btn-secondary text-xs">
                 Save Connection
               </button>
               <button
                 type="button"
                 disabled={sheetBusy || !sheetConfig.spreadsheetId}
+                onClick={handlePreviewSheetSync}
+                className="btn-secondary border-blue-500/40 text-blue-300 hover:bg-blue-500/10 text-xs"
+              >
+                {sheetBusy ? 'Reading...' : 'Preview Sync'}
+              </button>
+              <button
+                type="button"
+                disabled={sheetBusy || !sheetConfig.spreadsheetId}
                 onClick={handleImportFromSheet}
-                className="btn-primary"
+                className="btn-primary text-xs"
               >
                 <UploadCloud className="w-4 h-4" />
-                {sheetBusy ? 'Importing...' : 'Import Students Now'}
+                {sheetBusy ? 'Syncing...' : 'Apply Sync'}
               </button>
             </div>
           </form>
+
+          {syncPreview && (
+            <div className="mt-4 p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white">
+                  Sync Preview — {syncPreview.spreadsheetTitle || 'Master Sheet'} ({syncPreview.sheetName})
+                </span>
+                <span className="text-slate-400">{syncPreview.summary.totalRows} rows</span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                  <div className="text-emerald-300">New</div>
+                  <div className="text-lg font-bold text-white">{syncPreview.summary.newCount}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-slate-800/70 border border-slate-700">
+                  <div className="text-slate-300">Unchanged</div>
+                  <div className="text-lg font-bold text-white">{syncPreview.summary.unchangedCount}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
+                  <div className="text-amber-300">Unresolved Conflicts</div>
+                  <div className="text-lg font-bold text-white">
+                    {syncPreview.summary.unresolvedConflictCount ?? syncPreview.summary.conflictCount}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25">
+                  <div className="text-indigo-300">Resolved (Retained)</div>
+                  <div className="text-lg font-bold text-white">
+                    {syncPreview.summary.resolvedConflictCount ?? 0}
+                  </div>
+                </div>
+              </div>
+
+              {syncPreview.conflictingRecords?.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                    {syncPreview.conflictingRecords.map((c) => (
+                      <div
+                        key={c.registerNumber}
+                        className={`p-2.5 rounded-lg border text-[11px] ${
+                          c.resolved
+                            ? 'bg-emerald-500/5 border-emerald-500/25'
+                            : 'bg-black/30 border-amber-500/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-semibold text-amber-300">
+                              {c.registerNumber}
+                            </span>{' '}
+                            <span className="text-slate-300">({c.name})</span>
+                          </div>
+                          {c.resolved ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">
+                              Resolved · RETAIN_MONGODB
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px]">
+                              Unresolved
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-slate-400 mt-1 space-y-0.5">
+                          {c.diffs.map((d) => (
+                            <div key={d.field}>
+                              <span className="text-slate-300">{d.field}:</span> Sheet=
+                              <span className="text-amber-300 font-mono">
+                                {d.rawSheetValue ? `"${d.rawSheetValue}"` : String(d.sheetValue)}
+                              </span>
+                              {d.passingYear ? ` (${d.passingYear})` : ''} · MongoDB=
+                              <span className="text-emerald-300 font-mono">{String(d.mongoValue)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {(syncPreview.summary.unresolvedConflictCount ?? 0) > 0 && (
+                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-2.5">
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={confirmRetainMongo}
+                          onChange={(e) => setConfirmRetainMongo(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span className="text-amber-200">
+                          I confirm retaining the existing MongoDB numeric values for all{' '}
+                          {syncPreview.summary.unresolvedConflictCount} unresolved conflict(s) (keeps Master Sheet &quot;pass&quot; status preserved in audit reference without modifying MongoDB or the Master Sheet).
+                        </span>
+                      </label>
+
+                      <button
+                        type="button"
+                        disabled={sheetBusy || !confirmRetainMongo}
+                        onClick={handleResolveConflictsRetain}
+                        className="btn-secondary border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 text-xs w-full"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        Retain MongoDB Values (Recommended)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </Modal>
 

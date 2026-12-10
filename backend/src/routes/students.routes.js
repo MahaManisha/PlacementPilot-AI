@@ -18,6 +18,8 @@ import {
   extractSpreadsheetId,
   getMasterSheetConfig,
   saveMasterSheetConfig,
+  previewMasterSheetSync,
+  resolveMasterSheetConflicts,
   importMasterStudentsFromSheet,
   getGoogleConfigStatus,
 } from '../services/sheets.service.js';
@@ -139,8 +141,9 @@ router.get('/sheets/config', async (req, res, next) => {
     res.json({
       ...config,
       googleConfigured: googleStatus.configured,
-      serviceAccountEmail: googleStatus.serviceAccountEmail,
       authMode: googleStatus.mode,
+      hasWebAppUrl: googleStatus.hasWebAppUrl,
+      hasSecret: googleStatus.hasSecret,
     });
   } catch (err) {
     next(err);
@@ -175,6 +178,51 @@ router.post('/sheets/connect', async (req, res, next) => {
   }
 });
 
+router.post('/sheets/preview', async (req, res, next) => {
+  try {
+    const bodySpreadsheetId = req.body?.spreadsheetId
+      ? extractSpreadsheetId(req.body.spreadsheetId)
+      : null;
+    const bodyRange = req.body?.range ? String(req.body.range).trim() : null;
+
+    const preview = await previewMasterSheetSync({
+      spreadsheetId: bodySpreadsheetId,
+      range: bodyRange,
+      officerId: req.officer.id,
+    });
+
+    res.json(preview);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/sheets/resolve-conflicts', async (req, res, next) => {
+  try {
+    if (req.officer?.role !== 'PLACEMENT_OFFICER') {
+      throw new AppError('Only authorized placement officers can resolve sync conflicts.', 403);
+    }
+
+    const bodySpreadsheetId = req.body?.spreadsheetId
+      ? extractSpreadsheetId(req.body.spreadsheetId)
+      : null;
+    const bodyRange = req.body?.range ? String(req.body.range).trim() : null;
+
+    const result = await resolveMasterSheetConflicts({
+      spreadsheetId: bodySpreadsheetId,
+      range: bodyRange,
+      officerId: req.officer.id,
+      officerName: req.officer.name,
+      resolutionPolicy: req.body?.resolutionPolicy || 'RETAIN_MONGODB',
+      confirm: req.body?.confirm === true,
+    });
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/sheets/import', async (req, res, next) => {
   try {
     const bodySpreadsheetId = req.body?.spreadsheetId
@@ -186,6 +234,7 @@ router.post('/sheets/import', async (req, res, next) => {
       spreadsheetId: bodySpreadsheetId,
       range: bodyRange,
       officerId: req.officer.id,
+      overwriteConflicts: Boolean(req.body?.overwriteConflicts),
     });
 
     res.json(result);

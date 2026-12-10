@@ -291,6 +291,7 @@ router.post('/executions/:id/export-sheet', async (req, res, next) => {
     const result = await exportAnalysisToGoogleSheet({
       executionId: id,
       officerId: req.officer.id,
+      force: Boolean(req.body?.force),
     });
 
     res.json(result);

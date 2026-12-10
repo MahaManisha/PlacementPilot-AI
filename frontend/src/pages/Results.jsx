@@ -91,17 +91,28 @@ export default function Results() {
     }
   };
 
-  const handleGenerateSheet = async () => {
+  const handleGenerateSheet = async (force = false) => {
     if (!execution) return;
+    if (
+      force &&
+      !window.confirm(
+        'A Google Sheet has already been generated for this execution. Create a new spreadsheet anyway?'
+      )
+    ) {
+      return;
+    }
     setExporting(true);
     setError('');
     setSuccess('');
     try {
       const res = await apiRequest(`/analysis/executions/${execution.id}/export-sheet`, {
         method: 'POST',
+        body: { force },
       });
       setSuccess(
-        `Google Sheet generated successfully with ${res.counts.eligible} Eligible, ${res.counts.ineligible} Ineligible, and ${res.counts.manualVerification} Manual Verification records.`
+        res.alreadyExported
+          ? 'Loaded existing exported Google Sheet for this execution.'
+          : `Google Sheet generated successfully with ${res.counts.eligible} Eligible, ${res.counts.ineligible} Ineligible, and ${res.counts.manualVerification} Manual Verification records.`
       );
       await loadExecutionDetail(execution.id);
     } catch (err) {
@@ -227,7 +238,7 @@ export default function Results() {
                 )}
 
                 <button
-                  onClick={handleGenerateSheet}
+                  onClick={() => handleGenerateSheet(Boolean(execution.generatedSheetUrl))}
                   disabled={!execution.officerApproved || exporting}
                   className="btn-secondary border-violet-500/40 text-violet-200 hover:bg-violet-500/15 text-xs"
                 >
@@ -256,17 +267,33 @@ export default function Results() {
               </div>
             </div>
 
+            {exporting && (
+              <div className="mt-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs flex items-center gap-2.5">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-400 shrink-0" />
+                <span>
+                  Creating 3-tab Google Spreadsheet (Eligible Students, Ineligible Students, Manual Verification)...
+                </span>
+              </div>
+            )}
+
             {execution.generatedSheetUrl && (
-              <div className="mt-4 p-3 rounded-xl bg-black/30 border border-slate-800 flex items-center justify-between gap-3 text-xs">
-                <span className="text-slate-400 shrink-0">Generated Sheet URL:</span>
-                <a
-                  href={execution.generatedSheetUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono text-blue-400 hover:underline truncate"
-                >
-                  {execution.generatedSheetUrl}
-                </a>
+              <div className="mt-4 p-3 rounded-xl bg-black/30 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-slate-400 shrink-0">Generated Sheet URL:</span>
+                  <a
+                    href={execution.generatedSheetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono text-blue-400 hover:underline truncate"
+                  >
+                    {execution.generatedSheetUrl}
+                  </a>
+                </div>
+                {execution.sheetGeneratedAt && (
+                  <span className="text-slate-400 shrink-0">
+                    Exported on {new Date(execution.sheetGeneratedAt).toLocaleString()}
+                  </span>
+                )}
               </div>
             )}
           </div>

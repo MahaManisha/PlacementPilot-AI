@@ -137,7 +137,7 @@ router.get('/', async (req, res, next) => {
         geminiConfigured: Boolean(env.geminiApiKey),
         geminiModel: env.geminiModel,
         googleSheetsConfigured: googleStatus.configured,
-        googleServiceAccountEmail: googleStatus.serviceAccountEmail,
+        googleSheetsMode: googleStatus.mode,
         masterSheetConnected: Boolean(masterSheetConfig.spreadsheetId),
         masterSheetId: masterSheetConfig.spreadsheetId || null,
       },

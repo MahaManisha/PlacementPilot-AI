@@ -11,10 +11,8 @@ export const env = {
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
 
-  googleCredentialsPath: (process.env.GOOGLE_CREDENTIALS_PATH || '').trim(),
-  googleServiceAccountJson: (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim(),
-  googleServiceAccountEmail: (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim(),
-  googleServiceAccountPrivateKey: (process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || '').trim(),
+  googleAppsScriptUrl: (process.env.GOOGLE_APPS_SCRIPT_URL || '').trim(),
+  appsScriptSecret: (process.env.APPS_SCRIPT_SECRET || '').trim(),
 
   googleMasterSheetId: (process.env.GOOGLE_MASTER_SHEET_ID || '').trim(),
   googleMasterSheetRange: (process.env.GOOGLE_MASTER_SHEET_RANGE || 'Students!A:K').trim(),

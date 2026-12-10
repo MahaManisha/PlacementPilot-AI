@@ -49,7 +49,7 @@ Execution History & Immutable Audit Log
 - **Backend**: Node.js, Express.js, Zod, Multer, `pdf-parse`, JWT (`jsonwebtoken`), `bcryptjs`, Helmet
 - **Database**: MongoDB Atlas with Prisma ORM (`@prisma/client` v5.22)
 - **AI**: Google Gemini API (`@google/genai`, configurable free-tier model, default `gemini-3.5-flash-lite`)
-- **Spreadsheets**: Google Sheets API v4 & Google Drive API v3 (`googleapis`)
+- **Spreadsheets**: Google Apps Script Web App (`Code.gs` using `SpreadsheetApp` & `DriveApp`)
 
 ---
 
@@ -142,7 +142,8 @@ Key variables in `backend/.env`:
 - `JWT_SECRET`: Secret key for signing officer JWT sessions
 - `GEMINI_API_KEY`: Your Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
 - `GEMINI_MODEL`: Configurable Gemini model (default `gemini-3.5-flash-lite`)
-- `GOOGLE_CREDENTIALS_PATH`: Path to your Google Service Account JSON key file (e.g. `./google-credentials.json`)
+- `GOOGLE_APPS_SCRIPT_URL`: Deployed Google Apps Script Web App `/exec` URL
+- `APPS_SCRIPT_SECRET`: Shared secret matching `APPS_SCRIPT_SECRET` in Apps Script Properties
 - `GOOGLE_MASTER_SHEET_ID`: Default Master Student Google Sheet ID (can also be connected from the UI)
 
 ### 3. Connect MongoDB Atlas & Initialize Officer Account
@@ -173,23 +174,30 @@ npm run dev:frontend
 
 ---
 
-## Google Cloud & Google Sheets Setup
+## Google Apps Script Web App Setup (`Code.gs`)
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
-2. Enable both **Google Sheets API** and **Google Drive API**.
-3. Navigate to **IAM & Admin → Service Accounts** and create a Service Account (e.g., `placementpilot-sheets`).
-4. Create a JSON key for the service account and save it to `backend/google-credentials.json` (never commit this file; it is git-ignored).
-5. Create your **Master Student Google Spreadsheet** with a sheet named `Students` and columns:
-   `Register Number | Name | Email | Department | 10th % | 12th % | Diploma % | CGPA | Active Arrears | Backlog History | Skills`
-6. Click **Share** on your Master Google Sheet and share it (**Viewer** access) with the service account's `client_email` (e.g. `placementpilot-sheets@your-project.iam.gserviceaccount.com`).
-7. In PlacementPilot AI → **Student Management → Google Sheets Import**, paste your Master Sheet URL or ID and click **Import Students Now**.
-8. Optionally set `GOOGLE_SHARE_WITH_EMAIL=you@domain.com` in `backend/.env` so newly generated company result spreadsheets are automatically shared with your personal/officer Google account.
+PlacementPilot AI integrates with Google Sheets and Google Drive via an authenticated **Google Apps Script Web App** — no Google Cloud Service Account JSON credentials required.
+
+1. Open [Google Apps Script](https://script.google.com/) and click **New project**.
+2. Name the project `PlacementPilot Sheets Bridge`.
+3. Replace the default `Code.gs` contents with [`google-apps-script/Code.gs`](google-apps-script/Code.gs).
+4. Open **Project Settings → Script Properties → Add script property**:
+   - **Property**: `APPS_SCRIPT_SECRET`
+   - **Value**: A strong random secret string (e.g. generated with `openssl rand -hex 24`).
+5. Click **Deploy → New deployment**:
+   - **Select type**: Web app
+   - **Execute as**: `Me`
+   - **Who has access**: `Anyone` *(required so your Node.js backend can reach the endpoint; every request is verified using `APPS_SCRIPT_SECRET`)*
+6. Authorize the requested `SpreadsheetApp` and `DriveApp` permissions when prompted and copy the **Web app URL** (`https://script.google.com/macros/s/.../exec`).
+7. Set `GOOGLE_APPS_SCRIPT_URL`, `APPS_SCRIPT_SECRET` (same secret), and optionally `GOOGLE_MASTER_SHEET_ID` in `backend/.env`.
+8. Ensure your **Master Student Google Spreadsheet** has a header row (`Register Number`, `Student Name`, `Department`, `Email`, `10th %`, `12th %`, `Diploma %`, `CGPA`, `Active Arrears`, `Historical Backlogs`, `Skills`), then connect it in **Student Management → Google Sheets Import**.
+9. Optionally set `GOOGLE_SHARE_WITH_EMAIL` or `GOOGLE_SHARE_ANYONE_WITH_LINK=true` in `backend/.env` for generated company result spreadsheets.
 
 ---
 
 ## Security & Safety Design
 
-- **No Secrets in Frontend**: All API keys (`GEMINI_API_KEY`, service account keys, `JWT_SECRET`) remain strictly on the backend.
+- **No Secrets in Frontend**: All API keys (`GEMINI_API_KEY`, `APPS_SCRIPT_SECRET`, `GOOGLE_APPS_SCRIPT_URL`, `JWT_SECRET`) remain strictly on the backend.
 - **Prompt Injection Defense**: Uploaded recruitment texts and PDFs are treated as untrusted data wrapped in `<UNTRUSTED_COMPANY_DOCUMENT>` delimiters with strict system instructions and Zod schema validation.
 - **No AI Hallucinated Rules**: Gemini is instructed to emit `null` for unspecified criteria; deterministic backend logic handles all student eligibility evaluations.
 - **Missing Data Protection**: Missing academic values are never treated as passing — they trigger `MANUAL_VERIFICATION`.

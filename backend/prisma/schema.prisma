@@ -102,6 +102,7 @@ model AnalysisExecution {
   approvedAt              DateTime?
   generatedSheetId        String?
   generatedSheetUrl       String?
+  sheetGeneratedAt        DateTime?
   errorMessage            String?
   startedAt               DateTime  @default(now())
   completedAt             DateTime?

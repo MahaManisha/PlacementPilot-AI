@@ -1,7 +1,3 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { google } from 'googleapis';
 import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -12,14 +8,6 @@ import {
 } from '../utils/studentValidation.js';
 import { logAudit } from './audit.service.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BACKEND_ROOT = path.resolve(__dirname, '../..');
-
-const SCOPES = [
-  'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/drive.file',
-];
-
 export function extractSpreadsheetId(input) {
   const raw = String(input || '').trim();
   if (!raw) return '';
@@ -28,78 +16,112 @@ export function extractSpreadsheetId(input) {
   return raw;
 }
 
-function loadServiceAccountCredentials() {
-  if (env.googleServiceAccountJson) {
-    try {
-      const parsed = JSON.parse(env.googleServiceAccountJson);
-      if (parsed.client_email && parsed.private_key) {
-        return {
-          mode: 'GOOGLE_SERVICE_ACCOUNT_JSON',
-          credentials: parsed,
-        };
-      }
-    } catch (err) {
-      return { mode: 'INVALID_JSON', error: err.message, credentials: null };
-    }
-  }
-
-  if (env.googleCredentialsPath) {
-    const resolved = path.isAbsolute(env.googleCredentialsPath)
-      ? env.googleCredentialsPath
-      : path.resolve(BACKEND_ROOT, env.googleCredentialsPath);
-
-    if (fs.existsSync(resolved)) {
-      try {
-        const raw = fs.readFileSync(resolved, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (parsed.client_email && parsed.private_key) {
-          return {
-            mode: 'GOOGLE_CREDENTIALS_PATH',
-            credentials: parsed,
-          };
-        }
-      } catch (err) {
-        return { mode: 'INVALID_FILE', error: err.message, credentials: null };
-      }
-    }
-  }
-
-  if (env.googleServiceAccountEmail && env.googleServiceAccountPrivateKey) {
-    return {
-      mode: 'ENV_EMAIL_KEY',
-      credentials: {
-        client_email: env.googleServiceAccountEmail,
-        private_key: env.googleServiceAccountPrivateKey.replace(/\\n/g, '\n'),
-      },
-    };
-  }
-
-  return { mode: 'UNCONFIGURED', credentials: null };
-}
-
 export function getGoogleConfigStatus() {
-  const loaded = loadServiceAccountCredentials();
+  const hasUrl = Boolean(env.googleAppsScriptUrl);
+  const hasSecret = Boolean(env.appsScriptSecret);
+  const configured = hasUrl && hasSecret;
   return {
-    configured: Boolean(loaded.credentials),
-    mode: loaded.mode,
-    serviceAccountEmail: loaded.credentials?.client_email || null,
-    error: loaded.error || null,
+    configured,
+    mode: configured ? 'APPS_SCRIPT_WEB_APP' : 'UNCONFIGURED',
+    hasWebAppUrl: hasUrl,
+    hasSecret,
   };
 }
 
-function getGoogleAuthClient() {
-  const loaded = loadServiceAccountCredentials();
-  if (!loaded.credentials) {
+function assertAppsScriptConfigured() {
+  if (!env.googleAppsScriptUrl || !env.appsScriptSecret) {
     throw new AppError(
-      'Google Sheets API credentials are not configured. Provide a Google Service Account key file (GOOGLE_CREDENTIALS_PATH) or credentials in backend/.env.',
+      'Google Apps Script integration is not configured. Set GOOGLE_APPS_SCRIPT_URL and APPS_SCRIPT_SECRET in backend/.env.',
       503
     );
   }
+  if (!/^https:\/\/script\.google\.com\//i.test(env.googleAppsScriptUrl)) {
+    throw new AppError(
+      'GOOGLE_APPS_SCRIPT_URL must be a valid https://script.google.com/... Web App URL.',
+      400
+    );
+  }
+}
 
-  return new google.auth.GoogleAuth({
-    credentials: loaded.credentials,
-    scopes: SCOPES,
-  });
+async function parseAppsScriptResponse(response, actionLabel) {
+  const text = await response.text();
+  if (!text) {
+    throw new AppError(
+      `Google Apps Script returned an empty response for ${actionLabel} (HTTP ${response.status}).`,
+      502
+    );
+  }
+
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    const looksLikeHtml = /<html|<!doctype/i.test(text);
+    throw new AppError(
+      looksLikeHtml
+        ? `Google Apps Script returned an HTML page instead of JSON for ${actionLabel}. Ensure the Web App is deployed with "Who has access: Anyone" and GOOGLE_APPS_SCRIPT_URL ends with /exec.`
+        : `Google Apps Script returned non-JSON output for ${actionLabel}.`,
+      502
+    );
+  }
+
+  if (!response.ok || data.ok !== true) {
+    throw new AppError(
+      `Google Apps Script ${actionLabel} failed: ${data.error || `HTTP ${response.status}`}`,
+      data.error && /unauthorized/i.test(data.error) ? 502 : 502
+    );
+  }
+
+  return data;
+}
+
+async function callAppsScriptGet({ action, params = {} }) {
+  assertAppsScriptConfigured();
+
+  const url = new URL(env.googleAppsScriptUrl);
+  url.searchParams.set('action', action);
+  url.searchParams.set('secret', env.appsScriptSecret);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      url.searchParams.set(k, String(v).trim());
+    }
+  }
+
+  let response;
+  try {
+    response = await fetch(url.toString(), {
+      method: 'GET',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (err) {
+    throw new AppError(`Failed to reach Google Apps Script Web App: ${err.message}`, 502);
+  }
+
+  return parseAppsScriptResponse(response, action);
+}
+
+async function callAppsScriptPost({ action, body = {} }) {
+  assertAppsScriptConfigured();
+
+  let response;
+  try {
+    response = await fetch(env.googleAppsScriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        action,
+        secret: env.appsScriptSecret,
+        ...body,
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (err) {
+    throw new AppError(`Failed to reach Google Apps Script Web App: ${err.message}`, 502);
+  }
+
+  return parseAppsScriptResponse(response, action);
 }
 
 export async function getMasterSheetConfig() {
@@ -109,7 +131,7 @@ export async function getMasterSheetConfig() {
   ]);
 
   return {
-    spreadsheetId: idSetting?.value || env.googleMasterSheetId || '',
+    spreadsheetId: env.googleMasterSheetId || idSetting?.value || '',
     range: rangeSetting?.value || env.googleMasterSheetRange || 'Students!A:K',
   };
 }
@@ -144,18 +166,95 @@ function normalizeHeader(h) {
 function parseOptionalFloat(val) {
   if (val === undefined || val === null) return null;
   const s = String(val).trim();
-  if (!s || /^(-|na|n\/a|null|none|tbd)$/i.test(s)) return null;
+  if (!s || /^(-|na|n\/a|null|none|nil|pass|tbd)$/i.test(s)) return null;
   const cleaned = s.replace(/%$/, '').trim();
   const num = Number(cleaned);
-  return Number.isFinite(num) ? num : null;
+  return Number.isFinite(num) ? Math.round(num * 100) / 100 : null;
 }
 
 function parseOptionalInt(val) {
   if (val === undefined || val === null) return null;
   const s = String(val).trim();
-  if (!s || /^(-|na|n\/a|null|none|tbd)$/i.test(s)) return null;
+  if (!s || /^(-|na|n\/a|null|tbd)$/i.test(s)) return null;
+  if (/^(no|nil|none|zero)$/i.test(s)) return 0;
   const num = Number(s);
   return Number.isInteger(num) ? num : Number.isFinite(num) ? Math.trunc(num) : null;
+}
+
+const REGNO_ALIASES = ['registernumber', 'regno', 'register', 'rollno', 'rollnumber', 'studentid', 'id'];
+const NAME_ALIASES = ['studentname', 'name', 'fullname'];
+
+function validateSheetHeaders(headers) {
+  const hasReg = headers.some((h) => REGNO_ALIASES.includes(h));
+  const hasName = headers.some((h) => NAME_ALIASES.includes(h));
+  if (!hasReg || !hasName) {
+    throw new AppError(
+      'Invalid Master Google Sheet column mapping: header row must include Register Number (e.g. "Register Number" or "REG.NO") and Student Name (e.g. "Student Name" or "Name").',
+      400
+    );
+  }
+}
+
+const COMPARE_FIELDS = [
+  'name',
+  'email',
+  'department',
+  'tenthPercentage',
+  'twelfthPercentage',
+  'diplomaPercentage',
+  'cgpa',
+  'activeArrears',
+  'backlogHistory',
+  'domain',
+  'skills',
+];
+
+function computeFieldDiffs(existing, incoming, rawMeta = {}) {
+  const diffs = [];
+  for (const field of COMPARE_FIELDS) {
+    const mongoVal = existing[field] ?? null;
+    const sheetVal = incoming[field] ?? null;
+    if (mongoVal !== sheetVal) {
+      const diff = {
+        field,
+        mongoValue: mongoVal,
+        sheetValue: sheetVal,
+      };
+      if (field === 'tenthPercentage') {
+        diff.rawSheetValue = rawMeta.rawTenthValue ?? null;
+        diff.passingYear = rawMeta.sslcYearOfPassing ?? null;
+      }
+      diffs.push(diff);
+    }
+  }
+  return diffs;
+}
+
+const RESOLVED_CONFLICTS_KEY = 'MASTER_SHEET_RESOLVED_CONFLICTS';
+
+async function loadResolvedConflictsMap() {
+  const setting = await prisma.appSetting.findUnique({
+    where: { key: RESOLVED_CONFLICTS_KEY },
+  });
+  if (!setting?.value) return {};
+  try {
+    const parsed = JSON.parse(setting.value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveResolvedConflictsMap(map) {
+  await prisma.appSetting.upsert({
+    where: { key: RESOLVED_CONFLICTS_KEY },
+    update: { value: JSON.stringify(map) },
+    create: { key: RESOLVED_CONFLICTS_KEY, value: JSON.stringify(map) },
+  });
+}
+
+function conflictEntryKey(spreadsheetId, registerNumber, field) {
+  return `${spreadsheetId}::${registerNumber}::${field}`;
 }
 
 function mapRowToStudent(headers, row) {
@@ -168,81 +267,89 @@ function mapRowToStudent(headers, row) {
     return '';
   };
 
-  const registerNumber = get([
-    'registernumber',
-    'regno',
-    'register',
-    'rollno',
-    'rollnumber',
-    'studentid',
-    'id',
-  ]).toUpperCase();
-  const name = get(['studentname', 'name', 'fullname']);
-  const email = get(['email', 'emailaddress', 'mail']).toLowerCase() || null;
-  const department = normalizeDepartment(get(['department', 'dept', 'branch', 'stream']));
-  const tenthPercentage = parseOptionalFloat(
-    get(['10th', '10thpercentage', 'tenth', 'tenthpercentage', 'sslc', 'class10'])
-  );
+  const registerNumber = get(REGNO_ALIASES).toUpperCase();
+  const name = get(NAME_ALIASES);
+  const email = get(['email', 'emailaddress', 'collegemailid', 'mail']).toLowerCase() || null;
+  const department = normalizeDepartment(get(['department', 'dept', 'discipline', 'branch', 'stream']));
+  const rawTenthValue = get(['10th', '10thpercentage', 'tenth', 'tenthpercentage', 'sslc', 'sslcpercentage', 'class10']);
+  const tenthPercentage = parseOptionalFloat(rawTenthValue);
+  const sslcYearRaw = get(['sslcyearofpassing', '10thyearofpassing', 'tenthyearofpassing']);
+  const sslcYearOfPassing = parseOptionalInt(sslcYearRaw);
   const twelfthPercentage = parseOptionalFloat(
-    get(['12th', '12thpercentage', 'twelfth', 'twelfthpercentage', 'hsc', 'class12'])
+    get(['12th', '12thpercentage', 'twelfth', 'twelfthpercentage', 'hsc', 'hscpercentage', 'class12'])
   );
   const diplomaPercentage = parseOptionalFloat(
     get(['diploma', 'diplomapercentage', 'diplomamarks'])
   );
-  const cgpa = parseOptionalFloat(get(['cgpa', 'gpa', 'overallcgpa']));
+  const cgpa = parseOptionalFloat(get(['cgpa', 'gpa', 'overallcgpa', 'overallcgpaupto5thsem']));
   const activeArrears = parseOptionalInt(
-    get(['activearrears', 'arrears', 'standingarrears', 'currentarrears', 'activebacklogs'])
+    get(['activearrears', 'arrears', 'standingarrears', 'standingarrearsnos', 'currentarrears', 'activebacklogs'])
   );
   const backlogHistory = parseOptionalInt(
-    get(['backloghistory', 'historyofarrears', 'totalbacklogs', 'pastarrears'])
+    get(['backloghistory', 'historicalbacklogs', 'historyofarrears', 'historyofarrearsnos', 'totalbacklogs', 'pastarrears'])
   );
+  const domain = get(['domain', 'specialization']) || null;
   const skillsRaw = get(['skills', 'technicalskills', 'keyskills']);
   const skills = parseSkillsInput(skillsRaw);
 
   return {
-    registerNumber,
-    name,
-    email,
-    department,
-    tenthPercentage,
-    twelfthPercentage,
-    diplomaPercentage,
-    cgpa,
-    activeArrears,
-    backlogHistory,
-    skills: JSON.stringify(skills),
+    data: {
+      registerNumber,
+      name,
+      email,
+      department,
+      tenthPercentage,
+      twelfthPercentage,
+      diplomaPercentage,
+      cgpa,
+      activeArrears,
+      backlogHistory,
+      domain,
+      skills: JSON.stringify(skills),
+    },
+    rawMeta: {
+      rawTenthValue: rawTenthValue || null,
+      sslcYearOfPassing,
+    },
   };
 }
 
 /**
- * Reads student records from the connected Master Google Sheet without modifying it.
+ * Reads Master Google Sheet read-only and classifies rows against MongoDB Atlas without writing.
  */
-export async function importMasterStudentsFromSheet({ spreadsheetId, range, officerId }) {
+async function analyzeMasterSheetSync({ spreadsheetId, range }) {
   const saved = await getMasterSheetConfig();
   const targetId = extractSpreadsheetId(spreadsheetId || saved.spreadsheetId);
-  const targetRange = range || saved.range || 'Students!A:K';
+  const targetRange = range || saved.range || 'Sheet1!A:AZ';
 
   if (!targetId) {
     throw new AppError('No Master Google Sheet ID is configured. Connect a spreadsheet first.', 400);
   }
 
-  const auth = getGoogleAuthClient();
-  const sheets = google.sheets({ version: 'v4', auth });
+  console.info('[Sheets] Calling Apps Script readMaster:', {
+    spreadsheetIdLength: targetId.length,
+    range: targetRange,
+  });
 
-  let response;
+  let sheetData;
   try {
-    response = await sheets.spreadsheets.values.get({
-      spreadsheetId: targetId,
-      range: targetRange,
+    sheetData = await callAppsScriptGet({
+      action: 'readMaster',
+      params: {
+        spreadsheetId: targetId,
+        range: targetRange,
+      },
     });
   } catch (err) {
-    throw new AppError(
-      `Failed to read Master Google Sheet (${targetId}): ${err.message}. Ensure the sheet exists, the range "${targetRange}" is valid, and it is shared with the service account email.`,
-      502
-    );
+    console.error('[Sheets] Apps Script readMaster failed:', {
+      spreadsheetIdLength: targetId.length,
+      range: targetRange,
+      error: err.message,
+    });
+    throw err;
   }
 
-  const rows = response.data?.values || [];
+  const rows = sheetData.rows || [];
   if (rows.length < 2) {
     throw new AppError(
       'Master Google Sheet returned no student data rows (expected a header row plus student rows).',
@@ -251,122 +358,410 @@ export async function importMasterStudentsFromSheet({ spreadsheetId, range, offi
   }
 
   const headers = rows[0].map(normalizeHeader);
+  validateSheetHeaders(headers);
   const dataRows = rows.slice(1);
 
-  let createdCount = 0;
-  let updatedCount = 0;
-  let skippedCount = 0;
-  const skippedReasons = [];
+  const [existingStudents, resolvedMap] = await Promise.all([
+    prisma.student.findMany(),
+    loadResolvedConflictsMap(),
+  ]);
+  const existingByReg = new Map(existingStudents.map((s) => [s.registerNumber, s]));
+
+  const newRecords = [];
+  const unchangedRecords = [];
+  const conflictingRecords = [];
+  const duplicateInSheet = [];
+  const failedRows = [];
+  const seenRegNos = new Set();
 
   for (let idx = 0; idx < dataRows.length; idx++) {
     const row = dataRows[idx];
     if (!row || row.every((cell) => !String(cell || '').trim())) {
-      continue; // Skip blank rows
-    }
-
-    const mapped = mapRowToStudent(headers, row);
-    if (!mapped.registerNumber || !mapped.name) {
-      skippedCount += 1;
-      skippedReasons.push(`Row ${idx + 2}: missing register number or name`);
       continue;
     }
 
-    const validation = validateStudentRecord(mapped);
-    const existing = await prisma.student.findUnique({
-      where: { registerNumber: mapped.registerNumber },
-    });
+    const { data: mapped, rawMeta } = mapRowToStudent(headers, row);
+    if (!mapped.registerNumber || !mapped.name) {
+      failedRows.push({ rowNumber: idx + 2, reason: 'Missing register number or student name' });
+      continue;
+    }
 
-    const data = {
+    if (seenRegNos.has(mapped.registerNumber)) {
+      duplicateInSheet.push({
+        rowNumber: idx + 2,
+        registerNumber: mapped.registerNumber,
+      });
+      continue;
+    }
+    seenRegNos.add(mapped.registerNumber);
+
+    const validation = validateStudentRecord(mapped);
+    const incomingData = {
       ...mapped,
       source: 'GOOGLE_SHEETS',
       validationStatus: validation.validationStatus,
       validationIssues: JSON.stringify(validation.validationIssues),
     };
 
-    if (existing) {
-      await prisma.student.update({
-        where: { id: existing.id },
-        data,
+    const existing = existingByReg.get(mapped.registerNumber);
+    if (!existing) {
+      newRecords.push({
+        rowNumber: idx + 2,
+        registerNumber: mapped.registerNumber,
+        name: mapped.name,
+        department: mapped.department,
+        validationStatus: validation.validationStatus,
+        validationIssues: validation.validationIssues,
+        data: incomingData,
       });
-      updatedCount += 1;
     } else {
-      await prisma.student.create({ data });
-      createdCount += 1;
+      const diffs = computeFieldDiffs(existing, incomingData, rawMeta);
+      if (diffs.length === 0) {
+        unchangedRecords.push({
+          rowNumber: idx + 2,
+          registerNumber: mapped.registerNumber,
+          name: mapped.name,
+        });
+      } else {
+        let allDiffsResolved = true;
+        let latestResolution = null;
+
+        for (const d of diffs) {
+          const entry = resolvedMap[conflictEntryKey(targetId, mapped.registerNumber, d.field)];
+          const matchesCurrentState =
+            entry &&
+            entry.resolutionPolicy === 'RETAIN_MONGODB' &&
+            (entry.mongoValue ?? null) === (d.mongoValue ?? null) &&
+            (entry.sheetValue ?? null) === (d.sheetValue ?? null) &&
+            (entry.rawSheetValue ?? null) === (d.rawSheetValue ?? null);
+
+          if (!matchesCurrentState) {
+            allDiffsResolved = false;
+            break;
+          }
+          latestResolution = entry;
+        }
+
+        conflictingRecords.push({
+          rowNumber: idx + 2,
+          existingId: existing.id,
+          registerNumber: mapped.registerNumber,
+          name: mapped.name,
+          department: mapped.department,
+          validationStatus: validation.validationStatus,
+          resolved: allDiffsResolved,
+          resolutionPolicy: allDiffsResolved ? latestResolution?.resolutionPolicy : null,
+          resolvedAt: allDiffsResolved ? latestResolution?.resolvedAt : null,
+          resolvedByName: allDiffsResolved ? latestResolution?.resolvedByName : null,
+          diffs,
+          data: incomingData,
+        });
+      }
     }
   }
 
-  // Persist the successfully read sheet config
-  await saveMasterSheetConfig({ spreadsheetId: targetId, range: targetRange });
+  return {
+    spreadsheetId: targetId,
+    spreadsheetTitle: sheetData.spreadsheetTitle || null,
+    sheetName: sheetData.sheetName || null,
+    range: targetRange,
+    totalDataRows:
+      newRecords.length +
+      unchangedRecords.length +
+      conflictingRecords.length +
+      duplicateInSheet.length +
+      failedRows.length,
+    newRecords,
+    unchangedRecords,
+    conflictingRecords,
+    duplicateInSheet,
+    failedRows,
+  };
+}
+
+/**
+ * Dry-run preview of Master Google Sheet synchronization against MongoDB Atlas.
+ */
+export async function previewMasterSheetSync({ spreadsheetId, range, officerId }) {
+  const analysis = await analyzeMasterSheetSync({ spreadsheetId, range });
+  const resolvedCount = analysis.conflictingRecords.filter((c) => c.resolved).length;
+  const unresolvedCount = analysis.conflictingRecords.length - resolvedCount;
+
+  await logAudit({
+    officerId,
+    action: 'MASTER_SHEET_PREVIEWED',
+    entityType: 'Student',
+    entityId: analysis.spreadsheetId,
+    details: {
+      spreadsheetId: analysis.spreadsheetId,
+      spreadsheetTitle: analysis.spreadsheetTitle,
+      sheetName: analysis.sheetName,
+      newCount: analysis.newRecords.length,
+      unchangedCount: analysis.unchangedRecords.length,
+      conflictCount: analysis.conflictingRecords.length,
+      unresolvedConflictCount: unresolvedCount,
+      resolvedConflictCount: resolvedCount,
+      duplicateInSheetCount: analysis.duplicateInSheet.length,
+      failedCount: analysis.failedRows.length,
+    },
+  });
+
+  return {
+    spreadsheetId: analysis.spreadsheetId,
+    spreadsheetTitle: analysis.spreadsheetTitle,
+    sheetName: analysis.sheetName,
+    range: analysis.range,
+    summary: {
+      totalRows: analysis.totalDataRows,
+      newCount: analysis.newRecords.length,
+      unchangedCount: analysis.unchangedRecords.length,
+      conflictCount: analysis.conflictingRecords.length,
+      unresolvedConflictCount: unresolvedCount,
+      resolvedConflictCount: resolvedCount,
+      duplicateInSheetCount: analysis.duplicateInSheet.length,
+      failedCount: analysis.failedRows.length,
+    },
+    newRecords: analysis.newRecords.map((r) => ({
+      rowNumber: r.rowNumber,
+      registerNumber: r.registerNumber,
+      name: r.name,
+      department: r.department,
+      validationStatus: r.validationStatus,
+    })),
+    conflictingRecords: analysis.conflictingRecords.map((c) => ({
+      rowNumber: c.rowNumber,
+      registerNumber: c.registerNumber,
+      name: c.name,
+      resolved: c.resolved,
+      resolutionPolicy: c.resolutionPolicy,
+      resolvedAt: c.resolvedAt,
+      resolvedByName: c.resolvedByName,
+      diffs: c.diffs,
+    })),
+    duplicateInSheet: analysis.duplicateInSheet,
+    failedRows: analysis.failedRows,
+  };
+}
+
+/**
+ * Records an authorized placement officer's decision to retain existing MongoDB values for Master Sheet conflicts.
+ * Idempotent: repeated calls when all current conflicts are already resolved create no duplicate audit logs.
+ */
+export async function resolveMasterSheetConflicts({
+  spreadsheetId,
+  range,
+  officerId,
+  officerName,
+  resolutionPolicy = 'RETAIN_MONGODB',
+  confirm = false,
+}) {
+  if (confirm !== true) {
+    throw new AppError(
+      'Explicit placement officer confirmation (confirm: true) is required to resolve conflicts.',
+      400
+    );
+  }
+
+  if (resolutionPolicy !== 'RETAIN_MONGODB') {
+    throw new AppError(
+      'Only RETAIN_MONGODB is permitted through this conflict resolution workflow.',
+      400
+    );
+  }
+
+  const analysis = await analyzeMasterSheetSync({ spreadsheetId, range });
+  const unresolved = analysis.conflictingRecords.filter((c) => !c.resolved);
+
+  if (unresolved.length === 0) {
+    return {
+      alreadyResolved: true,
+      resolutionPolicy: 'RETAIN_MONGODB',
+      spreadsheetId: analysis.spreadsheetId,
+      resolvedCount: 0,
+      totalResolvedCount: analysis.conflictingRecords.length,
+      affectedRegisterNumbers: [],
+      message:
+        analysis.conflictingRecords.length === 0
+          ? 'No conflicts exist between MongoDB Atlas and the Master Sheet.'
+          : `All ${analysis.conflictingRecords.length} conflicts are already resolved under RETAIN_MONGODB.`,
+    };
+  }
+
+  const resolvedMap = await loadResolvedConflictsMap();
+  const resolvedAt = new Date().toISOString();
+  const affectedRegisterNumbers = [];
+  const preservedRawValues = [];
+
+  for (const conflict of unresolved) {
+    affectedRegisterNumbers.push(conflict.registerNumber);
+    for (const d of conflict.diffs) {
+      const key = conflictEntryKey(analysis.spreadsheetId, conflict.registerNumber, d.field);
+      resolvedMap[key] = {
+        resolutionPolicy: 'RETAIN_MONGODB',
+        spreadsheetId: analysis.spreadsheetId,
+        registerNumber: conflict.registerNumber,
+        field: d.field,
+        mongoValue: d.mongoValue ?? null,
+        sheetValue: d.sheetValue ?? null,
+        rawSheetValue: d.rawSheetValue ?? null,
+        passingYear: d.passingYear ?? null,
+        resolvedById: officerId,
+        resolvedByName: officerName,
+        resolvedAt,
+      };
+      preservedRawValues.push({
+        registerNumber: conflict.registerNumber,
+        field: d.field,
+        mongoValue: d.mongoValue ?? null,
+        rawSheetValue: d.rawSheetValue ?? null,
+        passingYear: d.passingYear ?? null,
+      });
+    }
+  }
+
+  await saveResolvedConflictsMap(resolvedMap);
+
+  await logAudit({
+    officerId,
+    action: 'MASTER_SHEET_CONFLICTS_RESOLVED',
+    entityType: 'Student',
+    entityId: analysis.spreadsheetId,
+    details: {
+      resolutionPolicy: 'RETAIN_MONGODB',
+      spreadsheetId: analysis.spreadsheetId,
+      spreadsheetTitle: analysis.spreadsheetTitle,
+      sheetName: analysis.sheetName,
+      conflictCount: affectedRegisterNumbers.length,
+      affectedRegisterNumbers,
+      preservedRawValues,
+      officerId,
+      resolvedAt,
+    },
+  });
+
+  return {
+    alreadyResolved: false,
+    resolutionPolicy: 'RETAIN_MONGODB',
+    spreadsheetId: analysis.spreadsheetId,
+    resolvedCount: affectedRegisterNumbers.length,
+    totalResolvedCount: analysis.conflictingRecords.length,
+    affectedRegisterNumbers,
+    resolvedAt,
+    message: `Resolved ${affectedRegisterNumbers.length} conflict(s) by retaining existing MongoDB values.`,
+  };
+}
+
+/**
+ * Synchronizes student records from the connected Master Google Sheet without duplicating or silently overwriting.
+ */
+export async function importMasterStudentsFromSheet({
+  spreadsheetId,
+  range,
+  officerId,
+  overwriteConflicts = false,
+}) {
+  const analysis = await analyzeMasterSheetSync({ spreadsheetId, range });
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  let skippedCount = analysis.unchangedRecords.length + analysis.duplicateInSheet.length;
+  let failedCount = analysis.failedRows.length;
+  const conflicts = [];
+  const failures = analysis.failedRows.map((f) => `Row ${f.rowNumber}: ${f.reason}`);
+
+  for (const item of analysis.newRecords) {
+    try {
+      await prisma.student.create({ data: item.data });
+      createdCount += 1;
+    } catch (err) {
+      failedCount += 1;
+      failures.push(`Row ${item.rowNumber} (${item.registerNumber}): ${err.message}`);
+    }
+  }
+
+  for (const item of analysis.conflictingRecords) {
+    if (overwriteConflicts === true) {
+      try {
+        await prisma.student.update({
+          where: { id: item.existingId },
+          data: item.data,
+        });
+        updatedCount += 1;
+        conflicts.push(`Updated existing ${item.registerNumber} (${item.diffs.map((d) => d.field).join(', ')})`);
+      } catch (err) {
+        failedCount += 1;
+        failures.push(`Row ${item.rowNumber} (${item.registerNumber}): ${err.message}`);
+      }
+    } else {
+      skippedCount += 1;
+      conflicts.push(`Preserved existing ${item.registerNumber} (${item.diffs.map((d) => d.field).join(', ')} conflict skipped)`);
+    }
+  }
+
+  await saveMasterSheetConfig({
+    spreadsheetId: analysis.spreadsheetId,
+    range: analysis.range,
+  });
 
   await logAudit({
     officerId,
     action: 'MASTER_SHEET_IMPORTED',
     entityType: 'Student',
-    entityId: targetId,
+    entityId: analysis.spreadsheetId,
     details: {
-      spreadsheetId: targetId,
-      range: targetRange,
+      spreadsheetId: analysis.spreadsheetId,
+      spreadsheetTitle: analysis.spreadsheetTitle,
+      sheetName: analysis.sheetName,
+      range: analysis.range,
+      overwriteConflicts: Boolean(overwriteConflicts),
       createdCount,
       updatedCount,
       skippedCount,
+      failedCount,
     },
   });
 
   return {
-    message: `Imported students from Google Sheet (${createdCount} created, ${updatedCount} updated, ${skippedCount} skipped).`,
-    spreadsheetId: targetId,
-    range: targetRange,
+    message: `Google Sheet sync complete: ${createdCount} imported, ${updatedCount} updated, ${skippedCount} skipped/preserved, ${failedCount} failed.`,
+    spreadsheetId: analysis.spreadsheetId,
+    spreadsheetTitle: analysis.spreadsheetTitle,
+    sheetName: analysis.sheetName,
+    range: analysis.range,
     createdCount,
     updatedCount,
     skippedCount,
-    skippedReasons: skippedReasons.slice(0, 10),
+    failedCount,
+    conflicts: conflicts.slice(0, 20),
+    skippedReasons: analysis.duplicateInSheet
+      .slice(0, 10)
+      .map((d) => `Row ${d.rowNumber}: duplicate register number ${d.registerNumber} in sheet`),
+    failures: failures.slice(0, 10),
   };
 }
 
-function buildResultRows(results) {
-  const headers = [
-    'Register Number',
-    'Student Name',
-    'Email',
-    'Department',
-    '10th %',
-    '12th %',
-    'Diploma %',
-    'CGPA',
-    'Active Arrears',
-    'Backlog History',
-    'Skills',
-    'Eligibility Status',
-    'Decision Reason',
-  ];
-
-  const rows = results.map((r) => {
-    const s = r.student;
-    const skills = parseSkillsInput(s.skills).join(', ');
-    return [
-      s.registerNumber,
-      s.name,
-      s.email || '',
-      s.department || '',
-      s.tenthPercentage ?? '',
-      s.twelfthPercentage ?? '',
-      s.diplomaPercentage ?? '',
-      s.cgpa ?? '',
-      s.activeArrears ?? '',
-      s.backlogHistory ?? '',
-      skills,
-      r.status,
-      r.explanation,
-    ];
-  });
-
-  return [headers, ...rows];
+function serializeResultRecord(r) {
+  const s = r.student;
+  return {
+    registerNumber: s.registerNumber,
+    name: s.name,
+    department: s.department || '',
+    email: s.email || '',
+    tenthPercentage: s.tenthPercentage,
+    twelfthPercentage: s.twelfthPercentage,
+    diplomaPercentage: s.diplomaPercentage,
+    cgpa: s.cgpa,
+    activeArrears: s.activeArrears,
+    backlogHistory: s.backlogHistory,
+    skills: parseSkillsInput(s.skills).join(', '),
+    status: r.status,
+    explanation: r.explanation,
+  };
 }
 
 /**
- * Creates a brand-new Google Spreadsheet with 3 tabs for an approved analysis execution.
+ * Exports an officer-approved analysis execution to a new 3-tab Google Sheet via Apps Script Web App.
  */
-export async function exportAnalysisToGoogleSheet({ executionId, officerId }) {
+export async function exportAnalysisToGoogleSheet({ executionId, officerId, force = false }) {
   const execution = await prisma.analysisExecution.findUnique({
     where: { id: executionId },
     include: {
@@ -381,10 +776,6 @@ export async function exportAnalysisToGoogleSheet({ executionId, officerId }) {
     throw new AppError('Analysis execution not found.', 404);
   }
 
-  execution.results.sort((a, b) =>
-    (a.student?.registerNumber || '').localeCompare(b.student?.registerNumber || '')
-  );
-
   if (!execution.officerApproved) {
     throw new AppError(
       'Placement officer approval is required before generating or sharing a Google Sheet.',
@@ -392,127 +783,61 @@ export async function exportAnalysisToGoogleSheet({ executionId, officerId }) {
     );
   }
 
-  const auth = getGoogleAuthClient();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const drive = google.drive({ version: 'v3', auth });
-
-  const dateStamp = new Date().toISOString().slice(0, 10);
-  const title = `PlacementPilot - ${execution.company.name} (${execution.company.jobRole}) - ${dateStamp}`;
-
-  let createdSpreadsheet;
-  try {
-    createdSpreadsheet = await sheets.spreadsheets.create({
-      requestBody: {
-        properties: { title },
-        sheets: [
-          { properties: { title: 'Eligible Students', gridProperties: { frozenRowCount: 1 } } },
-          { properties: { title: 'Ineligible Students', gridProperties: { frozenRowCount: 1 } } },
-          { properties: { title: 'Manual Verification', gridProperties: { frozenRowCount: 1 } } },
-        ],
+  if (execution.generatedSheetId && execution.generatedSheetUrl && !force) {
+    return {
+      alreadyExported: true,
+      execution,
+      spreadsheetId: execution.generatedSheetId,
+      spreadsheetUrl: execution.generatedSheetUrl,
+      counts: {
+        eligible: execution.eligibleCount,
+        ineligible: execution.ineligibleCount,
+        manualVerification: execution.manualVerificationCount,
       },
-    });
-  } catch (err) {
-    throw new AppError(`Failed to create Google Spreadsheet: ${err.message}`, 502);
+      warnings: [],
+    };
   }
 
-  const spreadsheetId = createdSpreadsheet.data.spreadsheetId;
-  const spreadsheetUrl = createdSpreadsheet.data.spreadsheetUrl;
-  const sheetIds = (createdSpreadsheet.data.sheets || []).map((s) => s.properties.sheetId);
-
-  const eligibleRows = buildResultRows(
-    execution.results.filter((r) => r.status === 'ELIGIBLE')
-  );
-  const ineligibleRows = buildResultRows(
-    execution.results.filter((r) => r.status === 'INELIGIBLE')
-  );
-  const manualRows = buildResultRows(
-    execution.results.filter((r) => r.status === 'MANUAL_VERIFICATION')
+  execution.results.sort((a, b) =>
+    (a.student?.registerNumber || '').localeCompare(b.student?.registerNumber || '')
   );
 
-  try {
-    await sheets.spreadsheets.values.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        valueInputOption: 'USER_ENTERED',
-        data: [
-          { range: "'Eligible Students'!A1", values: eligibleRows },
-          { range: "'Ineligible Students'!A1", values: ineligibleRows },
-          { range: "'Manual Verification'!A1", values: manualRows },
-        ],
-      },
-    });
+  const eligible = execution.results
+    .filter((r) => r.status === 'ELIGIBLE')
+    .map(serializeResultRecord);
+  const ineligible = execution.results
+    .filter((r) => r.status === 'INELIGIBLE')
+    .map(serializeResultRecord);
+  const manualVerification = execution.results
+    .filter((r) => r.status === 'MANUAL_VERIFICATION')
+    .map(serializeResultRecord);
 
-    // Format headers (dark navy background + bold white text) and auto-resize columns
-    const styleRequests = sheetIds.flatMap((sheetId) => [
-      {
-        repeatCell: {
-          range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
-          cell: {
-            userEnteredFormat: {
-              backgroundColor: { red: 0.08, green: 0.12, blue: 0.24 },
-              textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } },
-            },
-          },
-          fields: 'userEnteredFormat(backgroundColor,textFormat)',
-        },
-      },
-      {
-        autoResizeDimensions: {
-          dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 13 },
-        },
-      },
-    ]);
+  const exported = await callAppsScriptPost({
+    action: 'exportResults',
+    body: {
+      companyName: execution.company.name,
+      jobRole: execution.company.jobRole,
+      eligible,
+      ineligible,
+      manualVerification,
+      shareWithEmail: env.googleShareWithEmail || '',
+      shareRole: env.googleShareRole || 'writer',
+      shareAnyoneWithLink: env.googleShareAnyoneWithLink,
+    },
+  });
 
-    if (styleRequests.length > 0) {
-      await sheets.spreadsheets.batchUpdate({
-        spreadsheetId,
-        requestBody: { requests: styleRequests },
-      });
-    }
-  } catch (err) {
-    throw new AppError(
-      `Spreadsheet created (${spreadsheetId}) but failed while writing rows: ${err.message}`,
-      502
-    );
+  const masterConfig = await getMasterSheetConfig();
+  if (masterConfig.spreadsheetId && exported.spreadsheetId === masterConfig.spreadsheetId) {
+    throw new AppError('Safety check failed: exported spreadsheet ID matched Master Sheet ID.', 500);
   }
 
-  // Optional sharing permissions via Google Drive API
-  const sharedWarnings = [];
-  if (env.googleShareWithEmail) {
-    try {
-      await drive.permissions.create({
-        fileId: spreadsheetId,
-        requestBody: {
-          type: 'user',
-          role: env.googleShareRole || 'writer',
-          emailAddress: env.googleShareWithEmail,
-        },
-        sendNotificationEmail: false,
-      });
-    } catch (err) {
-      sharedWarnings.push(`Could not share with ${env.googleShareWithEmail}: ${err.message}`);
-    }
-  }
-
-  if (env.googleShareAnyoneWithLink) {
-    try {
-      await drive.permissions.create({
-        fileId: spreadsheetId,
-        requestBody: {
-          type: 'anyone',
-          role: 'reader',
-        },
-      });
-    } catch (err) {
-      sharedWarnings.push(`Could not enable link sharing: ${err.message}`);
-    }
-  }
-
+  const exportedAt = new Date();
   const updatedExecution = await prisma.analysisExecution.update({
     where: { id: executionId },
     data: {
-      generatedSheetId: spreadsheetId,
-      generatedSheetUrl: spreadsheetUrl,
+      generatedSheetId: exported.spreadsheetId,
+      generatedSheetUrl: exported.spreadsheetUrl,
+      sheetGeneratedAt: exportedAt,
       status: 'SHEET_GENERATED',
     },
   });
@@ -523,25 +848,30 @@ export async function exportAnalysisToGoogleSheet({ executionId, officerId }) {
     entityType: 'AnalysisExecution',
     entityId: executionId,
     details: {
+      companyId: execution.companyId,
+      analysisId: executionId,
       company: execution.company.name,
-      spreadsheetId,
-      spreadsheetUrl,
-      eligibleCount: eligibleRows.length - 1,
-      ineligibleCount: ineligibleRows.length - 1,
-      manualCount: manualRows.length - 1,
-      sharedWarnings,
+      jobRole: execution.company.jobRole,
+      spreadsheetId: exported.spreadsheetId,
+      spreadsheetUrl: exported.spreadsheetUrl,
+      sheetGeneratedAt: exportedAt.toISOString(),
+      eligibleCount: eligible.length,
+      ineligibleCount: ineligible.length,
+      manualCount: manualVerification.length,
+      warnings: exported.warnings || [],
     },
   });
 
   return {
+    alreadyExported: false,
     execution: updatedExecution,
-    spreadsheetId,
-    spreadsheetUrl,
+    spreadsheetId: exported.spreadsheetId,
+    spreadsheetUrl: exported.spreadsheetUrl,
     counts: {
-      eligible: eligibleRows.length - 1,
-      ineligible: ineligibleRows.length - 1,
-      manualVerification: manualRows.length - 1,
+      eligible: eligible.length,
+      ineligible: ineligible.length,
+      manualVerification: manualVerification.length,
     },
-    warnings: sharedWarnings,
+    warnings: exported.warnings || [],
   };
 }
