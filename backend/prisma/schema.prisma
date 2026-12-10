@@ -34,6 +34,7 @@ model Student {
   cgpa              Float?
   activeArrears     Int?
   backlogHistory    Int?
+  domain            String?
   skills            String   @default("[]")
   source            String   @default("MANUAL")
   validationStatus  String   @default("VALID")

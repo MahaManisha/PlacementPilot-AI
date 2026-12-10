@@ -9,7 +9,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '24h',
 
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
-  geminiModel: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+  geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
 
   googleCredentialsPath: (process.env.GOOGLE_CREDENTIALS_PATH || '').trim(),
   googleServiceAccountJson: (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim(),

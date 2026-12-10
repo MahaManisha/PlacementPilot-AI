@@ -254,6 +254,7 @@ router.post('/', async (req, res, next) => {
       cgpa: data.cgpa ?? null,
       activeArrears: data.activeArrears ?? null,
       backlogHistory: data.backlogHistory ?? null,
+      domain: data.domain ? data.domain.trim() : null,
       skills: JSON.stringify(skills),
       source: 'MANUAL',
     };
@@ -317,6 +318,8 @@ router.put('/:id', async (req, res, next) => {
         data.activeArrears !== undefined ? data.activeArrears : existing.activeArrears,
       backlogHistory:
         data.backlogHistory !== undefined ? data.backlogHistory : existing.backlogHistory,
+      domain:
+        data.domain !== undefined ? (data.domain ? data.domain.trim() : null) : existing.domain,
       skills:
         data.skills !== undefined
           ? JSON.stringify(parseSkillsInput(data.skills))

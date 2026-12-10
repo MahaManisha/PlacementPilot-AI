@@ -48,7 +48,7 @@ Execution History & Immutable Audit Log
 - **Frontend**: React 18, Vite, Tailwind CSS, Lucide React, Recharts, React Router
 - **Backend**: Node.js, Express.js, Zod, Multer, `pdf-parse`, JWT (`jsonwebtoken`), `bcryptjs`, Helmet
 - **Database**: MongoDB Atlas with Prisma ORM (`@prisma/client` v5.22)
-- **AI**: Google Gemini API (`@google/genai`, configurable free-tier model, default `gemini-2.5-flash`)
+- **AI**: Google Gemini API (`@google/genai`, configurable free-tier model, default `gemini-3.5-flash-lite`)
 - **Spreadsheets**: Google Sheets API v4 & Google Drive API v3 (`googleapis`)
 
 ---
@@ -141,7 +141,7 @@ Key variables in `backend/.env`:
 - `DATABASE_URL`: MongoDB Atlas connection string (`mongodb+srv://placementpilot_user:<PASSWORD>@cluster0.gse3wum.mongodb.net/placementpilot?retryWrites=true&w=majority&appName=Cluster0`)
 - `JWT_SECRET`: Secret key for signing officer JWT sessions
 - `GEMINI_API_KEY`: Your Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
-- `GEMINI_MODEL`: Configurable Gemini model (default `gemini-2.5-flash`)
+- `GEMINI_MODEL`: Configurable Gemini model (default `gemini-3.5-flash-lite`)
 - `GOOGLE_CREDENTIALS_PATH`: Path to your Google Service Account JSON key file (e.g. `./google-credentials.json`)
 - `GOOGLE_MASTER_SHEET_ID`: Default Master Student Google Sheet ID (can also be connected from the UI)
 

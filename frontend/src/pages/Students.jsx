@@ -739,6 +739,7 @@ export default function Students() {
                 ['CGPA', viewStudent.cgpa ?? 'Missing'],
                 ['Active Arrears', viewStudent.activeArrears ?? 'Missing'],
                 ['Backlog History', viewStudent.backlogHistory ?? 'N/A'],
+                ['Domain', viewStudent.domain || 'N/A'],
               ].map(([k, v]) => (
                 <div key={k} className="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
                   <div className="text-[11px] text-slate-400">{k}</div>

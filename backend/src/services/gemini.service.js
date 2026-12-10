@@ -12,7 +12,9 @@ SECURITY & INTEGRITY RULES:
 3. NEVER invent, guess, or assume missing eligibility criteria.
 4. If a criterion is NOT explicitly mentioned in the document, return null for that field.
 5. Normalize department names to standard uppercase abbreviations where obvious (e.g., Computer Science -> CSE, Information Technology -> IT, Electronics and Communication -> ECE, Electrical and Electronics -> EEE, Mechanical -> MECH, Civil -> CIVIL, AI & Data Science -> AI&DS).
-6. For allow_active_arrears: return false if active arrears/backlogs are "not allowed", "no standing arrears", or "0 active arrears"; return true if active arrears are explicitly allowed; otherwise return null.
+6. Distinguish ACTIVE/STANDING arrears from HISTORICAL arrears:
+   - allow_active_arrears: return false if active/standing/current arrears are "not allowed", "no standing arrears", or "0 active arrears"; return true if active arrears are explicitly allowed; otherwise return null.
+   - max_backlog_history: ONLY set an integer if historical arrears / history of backlogs / past arrears are explicitly limited (e.g., "no history of arrears" -> 0, "maximum 2 history of arrears" -> 2); otherwise return null. Do NOT copy allow_active_arrears into max_backlog_history.
 7. Output strictly valid JSON matching the requested schema.`;
 
 const RESPONSE_SCHEMA = {
@@ -75,7 +77,7 @@ export async function extractCriteriaWithGemini({ companyName, rawRequirementsTe
     );
   }
 
-  const model = (modelOverride || env.geminiModel || 'gemini-2.5-flash').trim();
+  const model = (modelOverride || env.geminiModel || 'gemini-3.5-flash-lite').trim();
   const ai = new GoogleGenAI({ apiKey: env.geminiApiKey });
 
   // Truncate excessively long text safely to avoid token abuse

@@ -333,7 +333,7 @@ export default function Results() {
                     <th className="py-3.5 px-4">Dept</th>
                     <th className="py-3.5 px-4">10th / 12th</th>
                     <th className="py-3.5 px-4">CGPA</th>
-                    <th className="py-3.5 px-4">Arrears</th>
+                    <th className="py-3.5 px-4">Active / Hist Arrears</th>
                     <th className="py-3.5 px-4">Status</th>
                     <th className="py-3.5 px-4">Decision Explanation</th>
                   </tr>
@@ -365,8 +365,11 @@ export default function Results() {
                         <td className="py-3 px-4 font-mono text-xs font-semibold">
                           {r.student.cgpa ?? '—'}
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs">
-                          {r.student.activeArrears ?? '—'}
+                        <td className="py-3 px-4 font-mono text-xs whitespace-nowrap">
+                          <span>{r.student.activeArrears ?? '—'} active</span>
+                          <span className="block text-[11px] text-slate-500">
+                            {r.student.backlogHistory ?? '—'} hist
+                          </span>
                         </td>
                         <td className="py-3 px-4">
                           <StatusBadge status={r.status} />

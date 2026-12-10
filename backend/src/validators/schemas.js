@@ -37,6 +37,7 @@ export const studentInputSchema = z.object({
   cgpa: nullableCgpa,
   activeArrears: nullableNonNegInt,
   backlogHistory: nullableNonNegInt,
+  domain: z.union([z.string().trim().max(100), z.null()]).optional(),
   skills: z.union([z.array(z.string().trim()), z.string(), z.null()]).optional(),
 });
 

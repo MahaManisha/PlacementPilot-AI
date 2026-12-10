@@ -14,9 +14,10 @@ import { apiRequest } from '../api/client';
 import StatusBadge from '../components/StatusBadge';
 
 const MODEL_OPTIONS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest',
 ];
 
 export default function Analysis() {
@@ -26,8 +27,8 @@ export default function Analysis() {
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState(searchParams.get('companyId') || '');
   const [company, setCompany] = useState(null);
-  const [aiConfig, setAiConfig] = useState({ geminiConfigured: false, defaultModel: 'gemini-2.5-flash' });
-  const [selectedModel, setSelectedModel] = useState('gemini-2.5-flash');
+  const [aiConfig, setAiConfig] = useState({ geminiConfigured: false, defaultModel: 'gemini-3.5-flash-lite' });
+  const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
 
   // Editable criteria form
   const [form, setForm] = useState({
@@ -44,6 +45,7 @@ export default function Analysis() {
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
+  const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
   const [progressStage, setProgressStage] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -83,6 +85,7 @@ export default function Analysis() {
         ? criteria.requiredSkills.join(', ')
         : '',
     });
+    setHasUnsavedEdits(false);
   };
 
   useEffect(() => {
@@ -94,7 +97,7 @@ export default function Analysis() {
         ]);
         setCompanies(compRes.companies);
         setAiConfig(aiRes);
-        setSelectedModel(aiRes.defaultModel || 'gemini-2.5-flash');
+        setSelectedModel(aiRes.defaultModel || 'gemini-3.5-flash-lite');
 
         const paramId = searchParams.get('companyId');
         const initialId = paramId || (compRes.companies[0]?.id ? String(compRes.companies[0].id) : '');
@@ -142,6 +145,7 @@ export default function Analysis() {
       });
       hydrateCriteriaForm(res.criteria);
       setCompany((prev) => ({ ...prev, criteria: res.criteria }));
+      setHasUnsavedEdits(false);
       setSuccess(
         `Criteria extracted using ${res.criteria.extractionModel}. Review the fields below and click "Approve Criteria" before running analysis.`
       );
@@ -193,6 +197,7 @@ export default function Analysis() {
         body: payload,
       });
       setCompany((prev) => ({ ...prev, criteria: res.criteria }));
+      setHasUnsavedEdits(false);
       setSuccess(
         approve
           ? 'Eligibility criteria approved! You can now run the deterministic eligibility engine.'
@@ -362,98 +367,187 @@ export default function Analysis() {
                   Unspecified criteria remain null and are not enforced. Approve before executing.
                 </p>
               </div>
-              {company.criteria?.isApproved ? (
+              {company.criteria?.isApproved && !hasUnsavedEdits ? (
                 <StatusBadge status="APPROVED" label="Criteria Approved" />
               ) : (
                 <StatusBadge status="AWAITING_APPROVAL" label="Review Required" />
               )}
             </div>
 
+            {(() => {
+              const missingList = [
+                form.minimumTenthPercentage === '' && '10th %',
+                form.minimumTwelfthPercentage === '' && '12th %',
+                form.minimumDiplomaPercentage === '' && 'Diploma %',
+                form.minimumCgpa === '' && 'CGPA',
+                !form.eligibleDepartments.trim() && 'Departments',
+                form.allowActiveArrears === 'UNSPECIFIED' && 'Active Arrears',
+                form.maxBacklogHistory === '' && 'Backlog History',
+                !form.requiredSkills.trim() && 'Required Skills',
+              ].filter(Boolean);
+
+              return (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs flex items-start gap-2 text-amber-200">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold">
+                      {8 - missingList.length} specified · {missingList.length} unspecified (null):
+                    </span>{' '}
+                    <span className="text-amber-200/80">
+                      {missingList.length > 0
+                        ? missingList.join(', ')
+                        : 'All optional and mandatory criteria populated.'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Minimum 10th Percentage
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Minimum 10th Percentage
+                  </label>
+                  {form.minimumTenthPercentage === '' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="0.1"
                   min="0"
                   max="100"
                   value={form.minimumTenthPercentage}
-                  onChange={(e) => setForm((p) => ({ ...p, minimumTenthPercentage: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, minimumTenthPercentage: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="null (not required)"
-                  className="input-field"
+                  className={`input-field ${form.minimumTenthPercentage === '' ? 'border-amber-500/40' : ''}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Minimum 12th Percentage
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Minimum 12th Percentage
+                  </label>
+                  {form.minimumTwelfthPercentage === '' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="0.1"
                   min="0"
                   max="100"
                   value={form.minimumTwelfthPercentage}
-                  onChange={(e) => setForm((p) => ({ ...p, minimumTwelfthPercentage: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, minimumTwelfthPercentage: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="null (not required)"
-                  className="input-field"
+                  className={`input-field ${form.minimumTwelfthPercentage === '' ? 'border-amber-500/40' : ''}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Minimum Diploma % (Optional)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Minimum Diploma % (Optional)
+                  </label>
+                  {form.minimumDiplomaPercentage === '' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="0.1"
                   min="0"
                   max="100"
                   value={form.minimumDiplomaPercentage}
-                  onChange={(e) => setForm((p) => ({ ...p, minimumDiplomaPercentage: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, minimumDiplomaPercentage: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="null (not required)"
-                  className="input-field"
+                  className={`input-field ${form.minimumDiplomaPercentage === '' ? 'border-amber-500/40' : ''}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Minimum CGPA (0 - 10)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Minimum CGPA (0 - 10)
+                  </label>
+                  {form.minimumCgpa === '' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   max="10"
                   value={form.minimumCgpa}
-                  onChange={(e) => setForm((p) => ({ ...p, minimumCgpa: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, minimumCgpa: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="null (not required)"
-                  className="input-field"
+                  className={`input-field ${form.minimumCgpa === '' ? 'border-amber-500/40' : ''}`}
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Eligible Departments (comma-separated, leave blank for all)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Eligible Departments (comma-separated, leave blank for all)
+                  </label>
+                  {!form.eligibleDepartments.trim() && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   value={form.eligibleDepartments}
-                  onChange={(e) => setForm((p) => ({ ...p, eligibleDepartments: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, eligibleDepartments: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="CSE, IT, ECE"
-                  className="input-field"
+                  className={`input-field ${!form.eligibleDepartments.trim() ? 'border-amber-500/40' : ''}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Active Arrears Policy
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Active Arrears Policy
+                  </label>
+                  {form.allowActiveArrears === 'UNSPECIFIED' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <select
                   value={form.allowActiveArrears}
-                  onChange={(e) => setForm((p) => ({ ...p, allowActiveArrears: e.target.value }))}
-                  className="input-field"
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, allowActiveArrears: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
+                  className={`input-field ${form.allowActiveArrears === 'UNSPECIFIED' ? 'border-amber-500/40' : ''}`}
                 >
                   <option value="UNSPECIFIED">Unspecified (null)</option>
                   <option value="FALSE">Not Allowed (0 active arrears)</option>
@@ -462,28 +556,48 @@ export default function Analysis() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Max Backlog History
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Max Backlog History
+                  </label>
+                  {form.maxBacklogHistory === '' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
                   min="0"
                   value={form.maxBacklogHistory}
-                  onChange={(e) => setForm((p) => ({ ...p, maxBacklogHistory: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, maxBacklogHistory: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="null (no limit)"
-                  className="input-field"
+                  className={`input-field ${form.maxBacklogHistory === '' ? 'border-amber-500/40' : ''}`}
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Required Skills (comma-separated, optional)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-300">
+                    Required Skills (comma-separated, optional)
+                  </label>
+                  {!form.requiredSkills.trim() && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Unspecified (null)
+                    </span>
+                  )}
+                </div>
                 <input
                   value={form.requiredSkills}
-                  onChange={(e) => setForm((p) => ({ ...p, requiredSkills: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, requiredSkills: e.target.value }));
+                    setHasUnsavedEdits(true);
+                  }}
                   placeholder="Python, SQL"
-                  className="input-field"
+                  className={`input-field ${!form.requiredSkills.trim() ? 'border-amber-500/40' : ''}`}
                 />
               </div>
             </div>
@@ -511,7 +625,7 @@ export default function Analysis() {
 
               <button
                 type="button"
-                disabled={running || !company.criteria?.isApproved}
+                disabled={running || !company.criteria?.isApproved || hasUnsavedEdits}
                 onClick={handleRunAnalysis}
                 className="btn-primary text-xs"
               >
