@@ -4,8 +4,8 @@
 
 @layer base {
   body {
-    background-color: #060914;
-    color: #f1f5f9;
+    background-color: #DDE3E8;
+    color: #29212A;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 
@@ -15,33 +15,38 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #0b1120;
+    background: #DDE3E8;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: #B8C1CA;
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: #77727A;
   }
 }
 
 @layer components {
   .glass-card {
-    @apply bg-[#0D1426]/90 backdrop-blur-md border border-slate-800/80 rounded-2xl shadow-xl shadow-black/30;
+    @apply bg-white border border-[#D1D5DB]/80 rounded-2xl shadow-sm;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 transition-all duration-200 shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#3A0F34] hover:bg-[#4D1645] focus:outline-none focus:ring-2 focus:ring-[#EAAA00]/60 transition-all duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-[#3A0F34] bg-white hover:bg-[#F8F9FA] border border-[#3A0F34]/30 hover:border-[#3A0F34] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .input-field {
-    @apply w-full px-3.5 py-2.5 rounded-xl bg-[#070B18] border border-slate-700/80 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all;
+    @apply w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#D1D5DB] text-sm text-[#29212A] placeholder-[#77727A] focus:outline-none focus:ring-2 focus:ring-[#3A0F34]/20 focus:border-[#3A0F34] transition-all;
+    color-scheme: light;
+  }
+
+  .editorial-title {
+    @apply font-serif text-[#3A0F34] tracking-tight;
   }
 }

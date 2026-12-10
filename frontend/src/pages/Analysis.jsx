@@ -234,9 +234,9 @@ export default function Analysis() {
     <div className="space-y-6 animate-fade-in">
       {/* Company Selector Header */}
       {companies.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-3">
-          <Sparkles className="w-8 h-8 text-slate-500 mx-auto" />
-          <p className="text-sm text-slate-300 font-medium">
+        <div className="glass-card p-10 bg-white border-[#DDE3E8] text-center space-y-3">
+          <Sparkles className="w-8 h-8 text-[#EAAA00] mx-auto" />
+          <p className="text-sm text-[#3A0F34] font-medium">
             No companies added yet. Add your first company to begin placement analysis.
           </p>
           <Link to="/companies" className="btn-primary text-xs py-2">
@@ -244,9 +244,9 @@ export default function Analysis() {
           </Link>
         </div>
       ) : (
-      <div className="glass-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="glass-card p-5 bg-white border-[#DDE3E8] flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex-1">
-          <label className="block text-xs font-medium text-slate-400 mb-1.5">
+          <label className="block text-xs font-semibold text-[#3A0F34] mb-1.5">
             Select Company Drive for AI Extraction & Eligibility Analysis
           </label>
           <select
@@ -264,7 +264,7 @@ export default function Analysis() {
 
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Gemini Model</label>
+            <label className="block text-[11px] font-semibold text-[#77727A] mb-1">Gemini Model</label>
             <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
@@ -285,9 +285,9 @@ export default function Analysis() {
               className="btn-primary text-xs"
             >
               {extracting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#EAAA00]" />
               ) : (
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4 text-[#EAAA00]" />
               )}
               {extracting ? 'Extracting...' : 'Extract with Gemini AI'}
             </button>
@@ -330,28 +330,27 @@ export default function Analysis() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: Raw Document + AI JSON */}
           <div className="lg:col-span-5 space-y-5">
-            <div className="glass-card p-5">
+            <div className="glass-card p-5 bg-white border-[#DDE3E8]">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-white">Submitted Recruitment Document</h3>
-                <StatusBadge status={company.sourceType} />
+                <h3 className="text-sm font-semibold text-[#3A0F34]">Submitted Recruitment Document</h3>
               </div>
-              <pre className="p-3.5 rounded-xl bg-[#070B18] border border-slate-800 text-xs text-slate-300 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto leading-relaxed">
+              <pre className="p-4 rounded-xl bg-[#F8F9FA] border border-[#DDE3E8] text-xs text-[#29212A] whitespace-pre-wrap font-sans max-h-72 overflow-y-auto leading-relaxed">
                 {company.rawRequirementsText}
               </pre>
             </div>
 
             {company.criteria?.rawAiOutput && (
-              <div className="glass-card p-5">
+              <div className="glass-card p-5 bg-white border-[#DDE3E8]">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                    <FileCode2 className="w-4 h-4 text-violet-400" />
+                  <h3 className="text-sm font-semibold text-[#3A0F34] flex items-center gap-2">
+                    <FileCode2 className="w-4 h-4 text-[#EAAA00]" />
                     Validated Gemini JSON Output
                   </h3>
-                  <span className="text-[11px] font-mono text-indigo-300">
+                  <span className="text-[11px] font-mono text-[#77727A]">
                     {company.criteria.extractionModel}
                   </span>
                 </div>
-                <pre className="p-3.5 rounded-xl bg-[#070B18] border border-slate-800 text-xs text-indigo-200 font-mono overflow-x-auto">
+                <pre className="p-4 rounded-xl bg-[#EEF1F4] border border-[#DDE3E8] text-xs text-[#3A0F34] font-mono overflow-x-auto">
                   {JSON.stringify(company.criteria.rawAiOutput, null, 2)}
                 </pre>
               </div>
@@ -359,11 +358,11 @@ export default function Analysis() {
           </div>
 
           {/* Right: Editable Criteria Review + Approval + Run */}
-          <div className="lg:col-span-7 glass-card p-6 space-y-5">
+          <div className="lg:col-span-7 glass-card p-6 bg-white border-[#DDE3E8] space-y-5">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
-                <h3 className="text-base font-bold text-white">Review & Edit Extracted Criteria</h3>
-                <p className="text-xs text-slate-400">
+                <h3 className="font-serif text-xl text-[#3A0F34]">Extracted Eligibility Criteria</h3>
+                <p className="text-xs text-[#77727A]">
                   Unspecified criteria remain null and are not enforced. Approve before executing.
                 </p>
               </div>

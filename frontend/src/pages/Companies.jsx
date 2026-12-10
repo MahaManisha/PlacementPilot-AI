@@ -196,19 +196,19 @@ export default function Companies() {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade-in">
       {/* Add New Company Drive Form */}
       <div className="lg:col-span-5">
-        <div className="glass-card p-6 sticky top-24">
-          <div className="flex items-center gap-2.5 mb-4">
-            <div className="p-2 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/25">
+        <div className="glass-card p-6 bg-white border-[#DDE3E8] sticky top-24">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="p-2.5 rounded-xl bg-[#3A0F34]/10 text-[#3A0F34] border border-[#3A0F34]/20">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Add New Company Drive</h2>
-              <p className="text-xs text-slate-400">Paste requirements or upload a PDF</p>
+              <h2 className="font-serif text-xl text-[#3A0F34]">Add New Company Drive</h2>
+              <p className="text-xs text-[#77727A]">Paste requirements or upload a PDF</p>
             </div>
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+            <div className="mb-4 p-3 rounded-xl bg-[#B42332]/10 border border-[#B42332]/25 text-[#B42332] text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -216,7 +216,7 @@ export default function Companies() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Company Name *</label>
+              <label className="block text-xs font-semibold text-[#3A0F34] mb-1.5">Company Name *</label>
               <input
                 required
                 value={name}
@@ -227,7 +227,7 @@ export default function Companies() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Job Role *</label>
+              <label className="block text-xs font-semibold text-[#3A0F34] mb-1.5">Job Role *</label>
               <input
                 required
                 value={jobRole}
@@ -238,7 +238,7 @@ export default function Companies() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-[#3A0F34] mb-1.5">
                 Recruitment Requirements (Text)
               </label>
               <textarea
@@ -251,16 +251,16 @@ export default function Companies() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-[#3A0F34] mb-1.5">
                 Upload Requirement PDF (Optional, Text-based PDF)
               </label>
-              <label className="flex flex-col items-center justify-center p-4 rounded-xl border border-dashed border-slate-700 bg-[#070B18] hover:border-blue-500/60 cursor-pointer transition-colors">
-                <Upload className="w-5 h-5 text-blue-400 mb-1.5" />
-                <span className="text-xs text-slate-300 font-medium">
+              <label className="flex flex-col items-center justify-center p-4 rounded-xl border border-dashed border-[#DDE3E8] bg-[#F8F9FA] hover:bg-[#EEF1F4] hover:border-[#3A0F34]/40 cursor-pointer transition-colors">
+                <Upload className="w-5 h-5 text-[#EAAA00] mb-1.5" />
+                <span className="text-xs text-[#3A0F34] font-medium">
                   {pdfFile ? pdfFile.name : 'Click to attach PDF document (max 10 MB)'}
                 </span>
                 {pdfFile && (
-                  <span className="text-[11px] text-emerald-400 mt-1">
+                  <span className="text-[11px] text-[#23845B] font-medium mt-1">
                     {(pdfFile.size / 1024).toFixed(1)} KB selected
                   </span>
                 )}
@@ -273,19 +273,24 @@ export default function Companies() {
               </label>
             </div>
 
-            <div className="rounded-lg border border-surface-700/60 bg-surface-900/50 p-3">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-brand-400" />
+            <div className="rounded-xl border border-[#DDE3E8] bg-[#F8F9FA] p-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1.5">
+                <span className="text-xs font-semibold text-[#3A0F34] flex items-center gap-1.5 shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#EAAA00]" />
                   Workflow Mode
                 </span>
                 <select
                   value={workflowMode}
                   onChange={(e) => setWorkflowMode(e.target.value)}
-                  className="bg-surface-800 border border-surface-700 rounded px-2 py-1 text-xs text-slate-200"
+                  style={{ colorScheme: 'light' }}
+                  className="w-full sm:w-auto min-w-[220px] bg-[#F8F9FA] hover:bg-[#EEF1F4] text-[#3A0F34] border border-[#D1D5DB] focus:border-[#3A0F34] focus:outline-none rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <option value="AUTOMATIC_MODE">Automatic Mode (Recommended)</option>
-                  <option value="MANUAL_APPROVAL_MODE">Manual Approval Mode</option>
+                  <option value="AUTOMATIC_MODE" className="bg-white text-[#29212A]">
+                    Automatic Mode (Recommended)
+                  </option>
+                  <option value="MANUAL_APPROVAL_MODE" className="bg-white text-[#29212A]">
+                    Manual Approval Mode
+                  </option>
                 </select>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -402,12 +407,12 @@ export default function Companies() {
 
       {/* Previously Added / Processed Companies */}
       <div className="lg:col-span-7 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-white">Recruitment Drives</h2>
-            <p className="text-sm text-slate-400">{companies.length} company drives registered</p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-serif text-2xl text-[#3A0F34]">Recruitment Drives</h2>
+              <p className="text-sm text-[#77727A]">{companies.length} company drives registered</p>
+            </div>
           </div>
-        </div>
 
         {loading ? (
           <div className="glass-card p-10 text-center text-slate-400">Loading companies...</div>
@@ -426,24 +431,23 @@ export default function Companies() {
             {companies.map((c) => (
               <div
                 key={c.id}
-                className="glass-card p-5 hover:border-indigo-500/35 transition-all"
+                className="glass-card p-5 hover:border-[#3A0F34]/35 transition-all"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <h3 className="text-base font-bold text-white">{c.name}</h3>
-                      <StatusBadge status={c.sourceType} />
+                      <h3 className="text-base font-bold text-[#3A0F34]">{c.name}</h3>
                       {c.criteria?.isApproved ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#23845B]/10 text-[#23845B] border border-[#23845B]/25">
                           <CheckCircle2 className="w-3 h-3" /> Criteria Approved
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#B7791F]/10 text-[#B7791F] border border-[#B7791F]/25">
                           <Clock className="w-3 h-3" /> Criteria Pending Review
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-indigo-300 mt-0.5">{c.jobRole}</p>
+                    <p className="text-sm font-medium text-[#77727A] mt-0.5">{c.jobRole}</p>
                     {c.pdfFileName && (
                       <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
                         <FileText className="w-3.5 h-3.5 text-blue-400" />
@@ -488,7 +492,7 @@ export default function Companies() {
                     </button>
                     <button
                       onClick={() => handleDelete(c.id, c.name)}
-                      className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-slate-800"
+                      className="p-2 rounded-xl text-[#77727A] hover:text-[#B42332] hover:bg-[#B42332]/10 border border-[#DDE3E8] transition-colors"
                       title="Delete drive"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -497,34 +501,34 @@ export default function Companies() {
                 </div>
 
                 {c.criteria && (
-                  <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap gap-2 text-xs">
+                  <div className="mt-4 pt-3 border-t border-[#DDE3E8] flex flex-wrap gap-2 text-xs">
                     {c.criteria.minimumCgpa !== null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
-                        CGPA ≥ <strong className="text-white">{c.criteria.minimumCgpa}</strong>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#EEF1F4] border border-[#DDE3E8] text-[#3A0F34]">
+                        CGPA ≥ <strong>{c.criteria.minimumCgpa}</strong>
                       </span>
                     )}
                     {c.criteria.minimumTenthPercentage !== null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
-                        10th ≥ <strong className="text-white">{c.criteria.minimumTenthPercentage}%</strong>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#EEF1F4] border border-[#DDE3E8] text-[#3A0F34]">
+                        10th ≥ <strong>{c.criteria.minimumTenthPercentage}%</strong>
                       </span>
                     )}
                     {c.criteria.minimumTwelfthPercentage !== null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
-                        12th ≥ <strong className="text-white">{c.criteria.minimumTwelfthPercentage}%</strong>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#EEF1F4] border border-[#DDE3E8] text-[#3A0F34]">
+                        12th ≥ <strong>{c.criteria.minimumTwelfthPercentage}%</strong>
                       </span>
                     )}
                     {c.criteria.eligibleDepartments?.length > 0 && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#EEF1F4] border border-[#DDE3E8] text-[#3A0F34]">
                         Depts:{' '}
-                        <strong className="text-white">
+                        <strong>
                           {c.criteria.eligibleDepartments.join(', ')}
                         </strong>
                       </span>
                     )}
                     {c.criteria.allowActiveArrears !== null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#EEF1F4] border border-[#DDE3E8] text-[#3A0F34]">
                         Active Arrears:{' '}
-                        <strong className="text-white">
+                        <strong>
                           {c.criteria.allowActiveArrears ? 'Allowed' : 'Not Allowed'}
                         </strong>
                       </span>
@@ -533,20 +537,20 @@ export default function Companies() {
                 )}
 
                 {c.latestExecution && (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-900/60 px-3 py-2 rounded-xl border border-slate-800/70">
-                    <span className="text-slate-400">
-                      Latest Run: <strong className="text-emerald-400">{c.latestExecution.eligibleCount} Eligible</strong> ·{' '}
-                      <strong className="text-rose-400">{c.latestExecution.ineligibleCount} Ineligible</strong> ·{' '}
-                      <strong className="text-amber-400">{c.latestExecution.manualVerificationCount} Verify</strong>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#F8F9FA] px-3.5 py-2.5 rounded-xl border border-[#DDE3E8]">
+                    <span className="text-[#77727A]">
+                      Latest Run: <strong className="text-[#23845B]">{c.latestExecution.eligibleCount} Eligible</strong> ·{' '}
+                      <strong className="text-[#B42332]">{c.latestExecution.ineligibleCount} Ineligible</strong> ·{' '}
+                      <strong className="text-[#B7791F]">{c.latestExecution.manualVerificationCount} Verify</strong>
                       {c.latestExecution.completedAt && (
-                        <span className="ml-2 text-slate-500">
+                        <span className="ml-2 text-[#77727A]">
                           ({new Date(c.latestExecution.completedAt).toLocaleString()})
                         </span>
                       )}
                     </span>
                     <button
                       onClick={() => navigate(`/results?executionId=${c.latestExecution.id}`)}
-                      className="text-blue-400 hover:text-blue-300 font-medium"
+                      className="text-[#3A0F34] hover:text-[#EAAA00] font-semibold transition-colors"
                     >
                       View Latest Results →
                     </button>

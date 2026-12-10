@@ -302,11 +302,18 @@ export default function Students() {
       {/* Header Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white">Master Student Database</h2>
-          <p className="text-sm text-slate-400">
-            {summary.total} students · <span className="text-emerald-400">{summary.valid} valid</span> ·{' '}
-            <span className="text-amber-400">{summary.incomplete + summary.invalid} missing/invalid fields</span>
-          </p>
+          <h2 className="font-serif text-2xl sm:text-3xl text-[#3A0F34]">Master Student Database</h2>
+          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
+            <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#DDE3E8] text-[#3A0F34] font-semibold">
+              {summary.total} students
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#23845B]/10 border border-[#23845B]/25 text-[#23845B] font-semibold">
+              {summary.valid} valid
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#B7791F]/10 border border-[#B7791F]/25 text-[#B7791F] font-semibold">
+              {summary.incomplete + summary.invalid} missing/invalid fields
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -315,7 +322,7 @@ export default function Students() {
             Validate Records
           </button>
           <button onClick={() => setSheetModalOpen(true)} className="btn-secondary text-xs">
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#23845B]" />
             Google Sheets Import
           </button>
           <button onClick={openAddModal} className="btn-primary text-xs">
@@ -329,21 +336,21 @@ export default function Students() {
         <div
           className={`p-4 rounded-xl border text-sm flex items-center justify-between ${
             feedback.type === 'error'
-              ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              ? 'bg-[#B42332]/10 border-[#B42332]/25 text-[#B42332]'
+              : 'bg-[#23845B]/10 border-[#23845B]/25 text-[#23845B]'
           }`}
         >
           <span>{feedback.message}</span>
-          <button onClick={() => setFeedback({ type: '', message: '' })} className="text-xs underline">
+          <button onClick={() => setFeedback({ type: '', message: '' })} className="text-xs font-semibold underline">
             Dismiss
           </button>
         </div>
       )}
 
       {/* Search & Filter Bar */}
-      <div className="glass-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="glass-card p-4 bg-white border-[#DDE3E8] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+          <Search className="w-4 h-4 text-[#77727A] absolute left-3.5 top-3" />
           <input
             type="text"
             value={search}
@@ -402,11 +409,11 @@ export default function Students() {
       </div>
 
       {/* Students Table */}
-      <div className="glass-card overflow-hidden">
+      <div className="glass-card bg-white border-[#DDE3E8] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-900/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <tr className="bg-[#3A0F34] text-[11px] font-semibold uppercase tracking-wider text-white">
                 <th className="py-3.5 px-4">Register No</th>
                 <th className="py-3.5 px-4">Student</th>
                 <th className="py-3.5 px-4">Dept</th>
@@ -418,10 +425,10 @@ export default function Students() {
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70 text-sm">
+            <tbody className="divide-y divide-[#DDE3E8] text-sm bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-[#77727A]">
                     Loading student records...
                   </td>
                 </tr>
@@ -430,8 +437,8 @@ export default function Students() {
                   <td colSpan={9} className="py-12 px-4 text-center">
                     {summary.total === 0 ? (
                       <div className="flex flex-col items-center gap-3">
-                        <FileSpreadsheet className="w-8 h-8 text-slate-500" />
-                        <p className="text-sm text-slate-300 font-medium">
+                        <FileSpreadsheet className="w-8 h-8 text-[#77727A]" />
+                        <p className="text-sm text-[#3A0F34] font-medium">
                           No students registered yet. Connect your master Google Sheet to import student records.
                         </p>
                         <button
@@ -443,7 +450,7 @@ export default function Students() {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-slate-400">
+                      <span className="text-[#77727A]">
                         No students match the current filter criteria.
                       </span>
                     )}
@@ -451,59 +458,63 @@ export default function Students() {
                 </tr>
               ) : (
                 students.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="py-3 px-4 font-mono text-xs text-indigo-300 font-semibold">
+                  <tr key={s.id} className="hover:bg-[#EAAA00]/10 transition-colors">
+                    <td className="py-3.5 px-4 font-mono text-xs text-[#3A0F34] font-semibold">
                       {s.registerNumber}
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-white">{s.name}</div>
-                      <div className="text-xs text-slate-400">{s.email || '— missing email —'}</div>
+                    <td className="py-3.5 px-4">
+                      <div className="font-semibold text-[#3A0F34]">{s.name}</div>
+                      <div className="text-xs text-[#77727A]">{s.email || '— missing email —'}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-4">
                       {s.department ? (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 text-xs font-medium text-slate-200">
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#EEF1F4] border border-[#DDE3E8] text-xs font-medium text-[#3A0F34]">
                           {s.department}
                         </span>
                       ) : (
-                        <span className="text-xs text-amber-400">Missing</span>
+                        <span className="text-xs text-[#B7791F] font-medium">Missing</span>
                       )}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs">
-                      {s.tenthPercentage ?? <span className="text-amber-400">Missing</span>}
+                    <td className="py-3.5 px-4 font-mono text-xs text-[#29212A]">
+                      {s.tenthPercentage ?? <span className="text-[#B7791F] font-medium">Missing</span>}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs">
+                    <td className="py-3.5 px-4 font-mono text-xs text-[#29212A]">
                       {s.twelfthPercentage !== null
                         ? `${s.twelfthPercentage}%`
                         : s.diplomaPercentage !== null
                           ? `${s.diplomaPercentage}% (Dip)`
-                          : <span className="text-amber-400">Missing</span>}
+                          : <span className="text-[#B7791F] font-medium">Missing</span>}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs font-semibold">
-                      {s.cgpa ?? <span className="text-amber-400">Missing</span>}
+                    <td className="py-3.5 px-4 font-mono text-xs font-semibold text-[#3A0F34]">
+                      {s.cgpa ?? <span className="text-[#B7791F] font-medium">Missing</span>}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs">
+                    <td className="py-3.5 px-4 font-mono text-xs">
                       {s.activeArrears === null ? (
-                        <span className="text-amber-400">Missing</span>
+                        <span className="text-[#B7791F] font-medium">Missing</span>
                       ) : s.activeArrears > 0 ? (
-                        <span className="text-rose-400 font-semibold">{s.activeArrears}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#B42332]/10 text-[#B42332] font-semibold">
+                          {s.activeArrears}
+                        </span>
                       ) : (
-                        <span className="text-emerald-400">0</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#23845B]/10 text-[#23845B] font-semibold">
+                          0
+                        </span>
                       )}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-4">
                       <StatusBadge status={s.validationStatus} />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
                       <button
                         onClick={() => setViewStudent(s)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                        className="p-1.5 rounded-lg text-[#77727A] hover:text-[#3A0F34] hover:bg-[#EEF1F4] transition-colors"
                         title="View Academic Profile"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => openEditModal(s)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-blue-300 hover:bg-slate-800"
+                        className="p-1.5 rounded-lg text-[#77727A] hover:text-[#3A0F34] hover:bg-[#EEF1F4] transition-colors"
                         title="Edit Student"
                       >
                         <Edit3 className="w-4 h-4" />
@@ -517,7 +528,7 @@ export default function Students() {
         </div>
 
         {/* Pagination */}
-        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-800 bg-slate-900/40 text-xs text-slate-400">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-[#DDE3E8] bg-[#F8F9FA] text-xs text-[#77727A]">
           <span>
             Showing page {pagination.page} of {pagination.totalPages} ({pagination.total} records)
           </span>

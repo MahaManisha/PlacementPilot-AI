@@ -53,10 +53,10 @@ export default function Dashboard() {
       <div className="space-y-6 animate-pulse">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-32 glass-card bg-slate-900/50" />
+            <div key={i} className="h-32 glass-card bg-white/80" />
           ))}
         </div>
-        <div className="h-80 glass-card bg-slate-900/50" />
+        <div className="h-80 glass-card bg-white/80" />
       </div>
     );
   }
@@ -77,10 +77,10 @@ export default function Dashboard() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Top Action & Integration Strip */}
-      <div className="glass-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-indigo-500/20 bg-gradient-to-r from-[#0D1426] via-[#111936] to-[#0D1426]">
+      <div className="glass-card p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-[#DDE3E8] bg-white">
         <div>
-          <h2 className="text-base font-semibold text-white">Autonomous Placement Command Center</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h2 className="font-serif text-xl text-[#3A0F34]">Autonomous Placement Command Center</h2>
+          <p className="text-xs text-[#77727A] mt-0.5">
             Master Student DB → Gemini Extraction → Deterministic Engine → Officer Approval → Google Sheets
           </p>
         </div>
@@ -89,8 +89,8 @@ export default function Dashboard() {
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${
               integrations.geminiConfigured
-                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
-                : 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+                ? 'bg-[#23845B]/10 text-[#23845B] border-[#23845B]/25'
+                : 'bg-[#B7791F]/10 text-[#B7791F] border-[#B7791F]/25'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -100,8 +100,8 @@ export default function Dashboard() {
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${
               integrations.googleSheetsConfigured
-                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
-                : 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+                ? 'bg-[#23845B]/10 text-[#23845B] border-[#23845B]/25'
+                : 'bg-[#B7791F]/10 text-[#B7791F] border-[#B7791F]/25'
             }`}
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -153,24 +153,24 @@ export default function Dashboard() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 glass-card p-5">
+        <div className="lg:col-span-2 glass-card p-5 sm:p-6 bg-white border-[#DDE3E8]">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-semibold text-white">Company-wise Eligibility Statistics</h3>
-              <p className="text-xs text-slate-400">Latest deterministic analysis breakdown per company</p>
+              <h3 className="text-base font-semibold text-[#3A0F34]">Company-wise Eligibility Statistics</h3>
+              <p className="text-xs text-[#77727A]">Latest deterministic analysis breakdown per company</p>
             </div>
-            <Link to="/analysis" className="text-xs text-blue-400 hover:text-blue-300 inline-flex items-center gap-1">
+            <Link to="/analysis" className="text-xs font-medium text-[#3A0F34] hover:text-[#EAAA00] inline-flex items-center gap-1 transition-colors">
               Run Analysis <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {companyStats.length === 0 ? (
-            <div className="h-72 flex flex-col items-center justify-center text-center border border-dashed border-slate-800 rounded-xl px-4">
-              <AlertTriangle className="w-8 h-8 text-slate-500 mb-2" />
-              <p className="text-sm text-slate-300 font-medium">
+            <div className="h-72 flex flex-col items-center justify-center text-center border border-dashed border-[#DDE3E8] rounded-xl px-4">
+              <AlertTriangle className="w-8 h-8 text-[#77727A] mb-2" />
+              <p className="text-sm text-[#3A0F34] font-medium">
                 No placement analysis has been performed yet.
               </p>
-              <p className="text-xs text-slate-500 mt-1 mb-3">
+              <p className="text-xs text-[#77727A] mt-1 mb-3">
                 Submit company requirements, approve criteria, and run eligibility analysis.
               </p>
               <Link to="/companies" className="btn-primary text-xs py-2">
@@ -181,42 +181,43 @@ export default function Dashboard() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={companyStats} margin={{ top: 10, right: 16, left: -10, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="companyName" stroke="#94a3b8" fontSize={12} />
-                  <YAxis stroke="#94a3b8" fontSize={12} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#EEF1F4" />
+                  <XAxis dataKey="companyName" stroke="#77727A" fontSize={12} />
+                  <YAxis stroke="#77727A" fontSize={12} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0B1120',
-                      borderColor: '#334155',
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#DDE3E8',
                       borderRadius: '12px',
-                      color: '#f8fafc',
+                      color: '#29212A',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="eligible" name="Eligible" fill="#10b981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="ineligible" name="Ineligible" fill="#f43f5e" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="manualVerification" name="Manual Verify" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                  <Legend wrapperStyle={{ fontSize: '12px', color: '#29212A' }} />
+                  <Bar dataKey="eligible" name="Eligible" fill="#23845B" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="ineligible" name="Ineligible" fill="#B42332" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="manualVerification" name="Manual Verify" fill="#EAAA00" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
         </div>
 
-        <div className="glass-card p-5">
+        <div className="glass-card p-5 sm:p-6 bg-white border-[#DDE3E8]">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-semibold text-white">Department Cohort</h3>
-              <p className="text-xs text-slate-400">Student distribution & avg CGPA</p>
+              <h3 className="text-base font-semibold text-[#3A0F34]">Department Cohort</h3>
+              <p className="text-xs text-[#77727A]">Student distribution & avg CGPA</p>
             </div>
-            <Link to="/students" className="text-xs text-blue-400 hover:text-blue-300 inline-flex items-center gap-1">
+            <Link to="/students" className="text-xs font-medium text-[#3A0F34] hover:text-[#EAAA00] inline-flex items-center gap-1 transition-colors">
               Students <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {departmentDistribution.length === 0 ? (
-            <div className="h-72 flex flex-col items-center justify-center text-center border border-dashed border-slate-800 rounded-xl px-4">
-              <Users className="w-8 h-8 text-slate-500 mb-2" />
-              <p className="text-sm text-slate-300 font-medium">No student data available yet.</p>
-              <p className="text-xs text-slate-500 mt-1 mb-3">
+            <div className="h-72 flex flex-col items-center justify-center text-center border border-dashed border-[#DDE3E8] rounded-xl px-4">
+              <Users className="w-8 h-8 text-[#77727A] mb-2" />
+              <p className="text-sm text-[#3A0F34] font-medium">No student data available yet.</p>
+              <p className="text-xs text-[#77727A] mt-1 mb-3">
                 Import your master Google Sheet to populate department analytics.
               </p>
               <Link to="/students" className="btn-secondary text-xs py-2">
@@ -227,18 +228,19 @@ export default function Dashboard() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={departmentDistribution} layout="vertical" margin={{ top: 5, right: 16, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                  <XAxis type="number" stroke="#94a3b8" fontSize={11} />
-                  <YAxis type="category" dataKey="department" stroke="#cbd5e1" fontSize={11} width={68} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#EEF1F4" horizontal={false} />
+                  <XAxis type="number" stroke="#77727A" fontSize={11} />
+                  <YAxis type="category" dataKey="department" stroke="#3A0F34" fontSize={11} width={68} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0B1120',
-                      borderColor: '#334155',
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#DDE3E8',
                       borderRadius: '12px',
-                      color: '#f8fafc',
+                      color: '#29212A',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
                     }}
                   />
-                  <Bar dataKey="count" name="Students" fill="#6366f1" radius={[0, 6, 6, 0]} />
+                  <Bar dataKey="count" name="Students" fill="#3A0F34" radius={[0, 6, 6, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -248,18 +250,18 @@ export default function Dashboard() {
 
       {/* Bottom Row: Recent Executions & Recent Audit Activities */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="glass-card p-5">
+        <div className="glass-card p-5 sm:p-6 bg-white border-[#DDE3E8]">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-white">Recent Automation Executions</h3>
-            <Link to="/history" className="text-xs text-blue-400 hover:text-blue-300">
-              View All
+            <h3 className="text-base font-semibold text-[#3A0F34]">Recent Recruitment Drives</h3>
+            <Link to="/history" className="text-xs font-medium text-[#3A0F34] hover:text-[#EAAA00] transition-colors">
+              View All →
             </Link>
           </div>
 
           {recentExecutions.length === 0 ? (
-            <div className="py-10 text-center space-y-2 border border-dashed border-slate-800 rounded-xl px-4">
-              <p className="text-sm text-slate-300 font-medium">No execution history available yet.</p>
-              <Link to="/analysis" className="inline-flex text-xs text-blue-400 hover:text-blue-300">
+            <div className="py-10 text-center space-y-2 border border-dashed border-[#DDE3E8] rounded-xl px-4">
+              <p className="text-sm text-[#3A0F34] font-medium">No execution history available yet.</p>
+              <Link to="/analysis" className="inline-flex text-xs text-[#3A0F34] hover:text-[#EAAA00] font-medium">
                 Go to AI Eligibility Analysis →
               </Link>
             </div>
@@ -269,21 +271,21 @@ export default function Dashboard() {
                 <Link
                   key={ex.id}
                   to={`/results?executionId=${ex.id}`}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-indigo-500/40 transition-all"
+                  className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white border border-[#DDE3E8] hover:border-[#3A0F34]/35 hover:shadow-sm transition-all"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-white truncate">{ex.company?.name}</p>
-                    <p className="text-xs text-slate-400 truncate">
-                      {ex.company?.jobRole} · {ex.totalProcessed} students
+                    <p className="text-sm font-semibold text-[#3A0F34] truncate">{ex.company?.name}</p>
+                    <p className="text-xs text-[#77727A] truncate mt-0.5">
+                      {ex.company?.jobRole} · {ex.totalProcessed} students evaluated
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right text-xs">
-                      <span className="text-emerald-400 font-semibold">{ex.eligibleCount}</span>
-                      <span className="text-slate-500"> / </span>
-                      <span className="text-rose-400">{ex.ineligibleCount}</span>
-                      <span className="text-slate-500"> / </span>
-                      <span className="text-amber-400">{ex.manualVerificationCount}</span>
+                    <div className="text-right text-xs font-medium">
+                      <span className="text-[#23845B] font-semibold">{ex.eligibleCount}</span>
+                      <span className="text-[#77727A]"> / </span>
+                      <span className="text-[#B42332] font-semibold">{ex.ineligibleCount}</span>
+                      <span className="text-[#77727A]"> / </span>
+                      <span className="text-[#B7791F] font-semibold">{ex.manualVerificationCount}</span>
                     </div>
                     <StatusBadge status={ex.status} />
                   </div>
@@ -293,33 +295,36 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="glass-card p-5">
+        <div className="glass-card p-5 sm:p-6 bg-white border-[#DDE3E8]">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Activity className="w-4 h-4 text-violet-400" />
-              Recent Placement Activities (Audit Log)
+            <h3 className="text-base font-semibold text-[#3A0F34] flex items-center gap-2">
+              <Activity className="w-4 h-4 text-[#EAAA00]" />
+              Recent Workflow Activity
             </h3>
           </div>
 
           {recentActivities.length === 0 ? (
-            <div className="py-10 text-center border border-dashed border-slate-800 rounded-xl px-4">
-              <p className="text-sm text-slate-400">No placement activity recorded yet.</p>
+            <div className="py-10 text-center border border-dashed border-[#DDE3E8] rounded-xl px-4">
+              <p className="text-sm text-[#77727A]">No placement activity recorded yet.</p>
             </div>
           ) : (
             <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
               {recentActivities.map((log) => (
                 <div
                   key={log.id}
-                  className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-900/50 border border-slate-800/60 text-xs"
+                  className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#DDE3E8] text-xs"
                 >
-                  <div>
-                    <span className="font-mono font-semibold text-indigo-300">{log.action}</span>
-                    <p className="text-slate-400 mt-0.5">
-                      {log.entityType} {log.entityId ? `#${log.entityId}` : ''}{' '}
-                      {log.officer?.name ? `· by ${log.officer.name}` : ''}
-                    </p>
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span className="mt-1 w-2 h-2 rounded-full bg-[#EAAA00] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="font-mono font-semibold text-[#3A0F34] break-all">{log.action}</span>
+                      <p className="text-[#77727A] mt-0.5">
+                        {log.entityType} {log.entityId ? `#${log.entityId}` : ''}{' '}
+                        {log.officer?.name ? `· by ${log.officer.name}` : ''}
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-slate-500 whitespace-nowrap">
+                  <span className="text-[#77727A] whitespace-nowrap shrink-0">
                     {new Date(log.createdAt).toLocaleString()}
                   </span>
                 </div>

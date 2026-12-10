@@ -147,14 +147,14 @@ export default function Results() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Execution Selector */}
-      <div className="glass-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="glass-card p-5 bg-white border-[#DDE3E8] flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex-1">
-          <label className="block text-xs font-medium text-slate-400 mb-1.5">
+          <label className="block text-xs font-semibold text-[#3A0F34] mb-1.5">
             Select Analysis Execution
           </label>
           {executions.length === 0 ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-sm text-slate-300">No execution history available yet.</p>
+              <p className="text-sm text-[#77727A]">No execution history available yet.</p>
               <Link to="/analysis" className="btn-primary text-xs py-2 self-start">
                 Go to AI Eligibility Analysis
               </Link>
@@ -167,7 +167,7 @@ export default function Results() {
             >
               {executions.map((ex) => (
                 <option key={ex.id} value={ex.id}>
-                  #{ex.id} · {ex.company?.name} ({ex.company?.jobRole}) —{' '}
+                  {ex.company?.name} ({ex.company?.jobRole}) —{' '}
                   {new Date(ex.createdAt).toLocaleString()}
                 </option>
               ))}
@@ -197,22 +197,22 @@ export default function Results() {
       ) : execution ? (
         <>
           {/* Human-in-the-Loop Approval & Google Sheet Export Gate */}
-          <div className="glass-card p-5 border-indigo-500/30 bg-gradient-to-r from-[#0D1426] via-[#121B38] to-[#0D1426]">
+          <div className="glass-card p-5 sm:p-6 bg-white border-[#3A0F34]/25">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <ShieldCheck
                     className={`w-5 h-5 ${
-                      execution.officerApproved ? 'text-emerald-400' : 'text-amber-400'
+                      execution.officerApproved ? 'text-[#23845B]' : 'text-[#EAAA00]'
                     }`}
                   />
-                  <h3 className="text-base font-bold text-white">
+                  <h3 className="font-serif text-lg text-[#3A0F34]">
                     {execution.officerApproved
                       ? 'Results Approved by Placement Officer'
                       : 'Officer Approval Required Before Sharing'}
                   </h3>
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#77727A]">
                   {execution.officerApproved
                     ? `Approved by ${execution.approvedBy?.name || 'Officer'} on ${new Date(
                         execution.approvedAt
@@ -240,12 +240,12 @@ export default function Results() {
                 <button
                   onClick={() => handleGenerateSheet(Boolean(execution.generatedSheetUrl))}
                   disabled={!execution.officerApproved || exporting}
-                  className="btn-secondary border-violet-500/40 text-violet-200 hover:bg-violet-500/15 text-xs"
+                  className="btn-secondary text-xs"
                 >
                   {exporting ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                    <FileSpreadsheet className="w-4 h-4 text-[#23845B]" />
                   )}
                   {exporting
                     ? 'Generating Google Sheet...'
@@ -277,20 +277,20 @@ export default function Results() {
             )}
 
             {execution.generatedSheetUrl && (
-              <div className="mt-4 p-3 rounded-xl bg-black/30 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="mt-4 p-3.5 rounded-xl bg-[#F8F9FA] border border-[#DDE3E8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-slate-400 shrink-0">Generated Sheet URL:</span>
+                  <span className="text-[#77727A] font-medium shrink-0">Generated Sheet URL:</span>
                   <a
                     href={execution.generatedSheetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-mono text-blue-400 hover:underline truncate"
+                    className="font-mono text-[#3A0F34] hover:text-[#EAAA00] hover:underline truncate"
                   >
                     {execution.generatedSheetUrl}
                   </a>
                 </div>
                 {execution.sheetGeneratedAt && (
-                  <span className="text-slate-400 shrink-0">
+                  <span className="text-[#77727A] shrink-0">
                     Exported on {new Date(execution.sheetGeneratedAt).toLocaleString()}
                   </span>
                 )}
@@ -305,8 +305,8 @@ export default function Results() {
                 onClick={() => setActiveTab('ELIGIBLE')}
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
                   activeTab === 'ELIGIBLE'
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                    ? 'bg-[#23845B]/15 text-[#23845B] border-[#23845B]/40'
+                    : 'bg-white text-[#77727A] border-[#DDE3E8] hover:text-[#3A0F34]'
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
@@ -317,8 +317,8 @@ export default function Results() {
                 onClick={() => setActiveTab('INELIGIBLE')}
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
                   activeTab === 'INELIGIBLE'
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                    ? 'bg-[#B42332]/15 text-[#B42332] border-[#B42332]/40'
+                    : 'bg-white text-[#77727A] border-[#DDE3E8] hover:text-[#3A0F34]'
                 }`}
               >
                 <XCircle className="w-4 h-4" />
@@ -329,8 +329,8 @@ export default function Results() {
                 onClick={() => setActiveTab('MANUAL_VERIFICATION')}
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
                   activeTab === 'MANUAL_VERIFICATION'
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                    ? 'bg-[#B7791F]/15 text-[#B7791F] border-[#B7791F]/40'
+                    : 'bg-white text-[#77727A] border-[#DDE3E8] hover:text-[#3A0F34]'
                 }`}
               >
                 <AlertTriangle className="w-4 h-4" />
@@ -339,7 +339,7 @@ export default function Results() {
             </div>
 
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+              <Search className="w-4 h-4 text-[#77727A] absolute left-3.5 top-3" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -350,11 +350,11 @@ export default function Results() {
           </div>
 
           {/* Results Table */}
-          <div className="glass-card overflow-hidden">
+          <div className="glass-card bg-white border-[#DDE3E8] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-900/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <tr className="bg-[#3A0F34] text-[11px] font-semibold uppercase tracking-wider text-white">
                     <th className="py-3.5 px-4">Register No</th>
                     <th className="py-3.5 px-4">Student</th>
                     <th className="py-3.5 px-4">Dept</th>
@@ -365,43 +365,43 @@ export default function Results() {
                     <th className="py-3.5 px-4">Decision Explanation</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70 text-sm">
+                <tbody className="divide-y divide-[#DDE3E8] text-sm bg-white">
                   {filteredResults.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
+                      <td colSpan={8} className="py-12 text-center text-[#77727A]">
                         No students in this category.
                       </td>
                     </tr>
                   ) : (
                     filteredResults.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-800/30 transition-colors">
-                        <td className="py-3 px-4 font-mono text-xs text-indigo-300 font-semibold whitespace-nowrap">
+                      <tr key={r.id} className="hover:bg-[#EAAA00]/10 transition-colors">
+                        <td className="py-3.5 px-4 font-mono text-xs text-[#3A0F34] font-semibold whitespace-nowrap">
                           {r.student.registerNumber}
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="font-medium text-white">{r.student.name}</div>
-                          <div className="text-xs text-slate-400">{r.student.email || '—'}</div>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-[#3A0F34]">{r.student.name}</div>
+                          <div className="text-xs text-[#625965]">{r.student.email || '—'}</div>
                         </td>
-                        <td className="py-3 px-4 text-xs">
-                          {r.student.department || <span className="text-amber-400">Missing</span>}
+                        <td className="py-3.5 px-4 text-xs font-medium text-[#3A0F34]">
+                          {r.student.department || <span className="text-[#B7791F]">Missing</span>}
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-mono text-xs text-[#3A0F34] whitespace-nowrap">
                           {r.student.tenthPercentage ?? '—'}% /{' '}
                           {r.student.twelfthPercentage ?? r.student.diplomaPercentage ?? '—'}%
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs font-semibold">
+                        <td className="py-3.5 px-4 font-mono text-xs font-semibold text-[#3A0F34]">
                           {r.student.cgpa ?? '—'}
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-mono text-xs text-[#3A0F34] whitespace-nowrap">
                           <span>{r.student.activeArrears ?? '—'} active</span>
-                          <span className="block text-[11px] text-slate-500">
+                          <span className="block text-[11px] text-[#625965]">
                             {r.student.backlogHistory ?? '—'} hist
                           </span>
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3.5 px-4">
                           <StatusBadge status={r.status} />
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-300 max-w-md">
+                        <td className="py-3.5 px-4 text-[13px] text-[#514752] leading-relaxed min-w-[260px] max-w-lg">
                           {r.explanation}
                         </td>
                       </tr>

@@ -1,19 +1,28 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
-  darkMode: 'class',
   theme: {
     extend: {
       fontFamily: {
+        serif: ['"DM Serif Display"', 'Georgia', 'serif'],
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
-        navy: {
-          950: '#060914',
-          900: '#0B1120',
-          850: '#10172A',
-          800: '#161F38',
+        ice: '#DDE3E8',
+        aubergine: {
+          DEFAULT: '#3A0F34',
+          light: '#53194B',
+          dark: '#270823',
+        },
+        marigold: {
+          DEFAULT: '#EAAA00',
+          light: '#F5C43D',
+          dark: '#C78F00',
+        },
+        ink: {
+          DEFAULT: '#29212A',
+          muted: '#77727A',
         },
       },
       animation: {
