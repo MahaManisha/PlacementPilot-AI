@@ -5,6 +5,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { evaluateStudentEligibility } from '../services/eligibility.service.js';
 import { exportAnalysisToGoogleSheet } from '../services/sheets.service.js';
 import { logAudit } from '../services/audit.service.js';
+import { executeAutonomousWorkflow } from '../services/workflow.service.js';
 import { isValidObjectId, parseObjectId } from '../utils/objectId.js';
 
 const router = express.Router();
@@ -26,6 +27,46 @@ function formatExecution(ex) {
       : undefined,
   };
 }
+
+router.get('/workflow/:id', async (req, res, next) => {
+  try {
+    const id = parseObjectId(req.params.id, 'workflow run ID');
+    const run = await prisma.workflowRun.findUnique({ where: { id } });
+    if (!run) throw new AppError('Workflow run not found.', 404);
+
+    let completedStages = [];
+    try {
+      completedStages = JSON.parse(run.completedStages || '[]');
+    } catch {
+      completedStages = [];
+    }
+
+    res.json({
+      workflowRun: {
+        ...run,
+        completedStages,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/workflow/:id/retry', async (req, res, next) => {
+  try {
+    const id = parseObjectId(req.params.id, 'workflow run ID');
+    const run = await prisma.workflowRun.findUnique({ where: { id } });
+    if (!run) throw new AppError('Workflow run not found.', 404);
+
+    executeAutonomousWorkflow(run.id).catch((err) => {
+      console.error('Workflow retry error:', err.message);
+    });
+
+    res.status(202).json({ message: 'Retrying workflow from last incomplete stage.', workflowRunId: run.id });
+  } catch (err) {
+    next(err);
+  }
+});
 
 /**
  * List execution history (newest first).

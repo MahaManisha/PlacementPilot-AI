@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   FileText,
@@ -10,12 +10,28 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import StatusBadge from '../components/StatusBadge';
 
+const WORKFLOW_STAGES = [
+  { key: 'SUBMITTING', label: 'Submitting company details' },
+  { key: 'EXTRACTING_CRITERIA', label: 'Extracting criteria with Gemini' },
+  { key: 'VALIDATING_CRITERIA', label: 'Validating criteria' },
+  { key: 'EVALUATING_STUDENTS', label: 'Evaluating students' },
+  { key: 'GENERATING_SHEET', label: 'Generating Google Spreadsheet' },
+  { key: 'VERIFYING_TABS', label: 'Verifying spreadsheet tabs' },
+  { key: 'COMPLETED', label: 'Completed' },
+];
+
 export default function Companies() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const workflowRunId = searchParams.get('workflowRunId');
+
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,7 +41,13 @@ export default function Companies() {
   const [jobRole, setJobRole] = useState('');
   const [rawRequirementsText, setRawRequirementsText] = useState('');
   const [pdfFile, setPdfFile] = useState(null);
+  const [workflowMode, setWorkflowMode] = useState('AUTOMATIC_MODE');
   const [submitting, setSubmitting] = useState(false);
+
+  // Live workflow state
+  const [workflowRun, setWorkflowRun] = useState(null);
+  const [retrying, setRetrying] = useState(false);
+  const [rerunningCompanyId, setRerunningCompanyId] = useState(null);
 
   const loadCompanies = async () => {
     setLoading(true);
@@ -57,8 +79,9 @@ export default function Companies() {
       if (pdfFile) {
         formData.append('pdf', pdfFile);
       }
+      formData.append('workflowMode', workflowMode);
 
-      const res = await apiRequest('/companies', {
+      const res = await apiRequest('/companies/auto-process', {
         method: 'POST',
         body: formData,
         isFormData: true,
@@ -68,12 +91,94 @@ export default function Companies() {
       setJobRole('');
       setRawRequirementsText('');
       setPdfFile(null);
-
-      navigate(`/analysis?companyId=${res.company.id}`);
+      setWorkflowRun(res.workflowRun);
+      setSearchParams({ workflowRunId: res.workflowRun.id });
+      loadCompanies();
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!workflowRunId) {
+      setWorkflowRun(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    let timerId = null;
+
+    const pollWorkflow = async () => {
+      try {
+        const res = await apiRequest(`/analysis/workflow/${workflowRunId}`);
+        if (cancelled) return;
+        const run = res.workflowRun;
+        setWorkflowRun(run);
+
+        if (run.currentStage === 'COMPLETED') {
+          if (run.mode === 'AUTOMATIC_MODE' && run.executionId) {
+            if (run.spreadsheetUrl) {
+              window.open(run.spreadsheetUrl, '_blank', 'noopener,noreferrer');
+            }
+            navigate(`/results?executionId=${run.executionId}`);
+          }
+          return;
+        }
+
+        if (run.currentStage === 'FAILED' || run.currentStage === 'NEEDS_CLARIFICATION') {
+          return;
+        }
+
+        timerId = setTimeout(pollWorkflow, 750);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      }
+    };
+
+    pollWorkflow();
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [workflowRunId, navigate]);
+
+  const handleRetryWorkflow = async () => {
+    if (!workflowRunId) return;
+    setRetrying(true);
+    setError('');
+    try {
+      await apiRequest(`/analysis/workflow/${workflowRunId}/retry`, {
+        method: 'POST',
+      });
+      const res = await apiRequest(`/analysis/workflow/${workflowRunId}`);
+      setWorkflowRun(res.workflowRun);
+      setSearchParams({ workflowRunId });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleAutoRerun = async (companyId) => {
+    if (rerunningCompanyId) return;
+    setRerunningCompanyId(companyId);
+    setError('');
+    try {
+      const res = await apiRequest(`/companies/${companyId}/auto-rerun`, {
+        method: 'POST',
+      });
+      setWorkflowRun(res.workflowRun);
+      setSearchParams({ workflowRunId: res.workflowRun.id });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRerunningCompanyId(null);
     }
   };
 
@@ -168,11 +273,130 @@ export default function Companies() {
               </label>
             </div>
 
+            <div className="rounded-lg border border-surface-700/60 bg-surface-900/50 p-3">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-brand-400" />
+                  Workflow Mode
+                </span>
+                <select
+                  value={workflowMode}
+                  onChange={(e) => setWorkflowMode(e.target.value)}
+                  className="bg-surface-800 border border-surface-700 rounded px-2 py-1 text-xs text-slate-200"
+                >
+                  <option value="AUTOMATIC_MODE">Automatic Mode (Recommended)</option>
+                  <option value="MANUAL_APPROVAL_MODE">Manual Approval Mode</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {workflowMode === 'AUTOMATIC_MODE'
+                  ? 'Automatically extracts criteria, evaluates all students, generates the 3-tab Google Sheet, and opens results.'
+                  : 'Extracts criteria and pauses for manual officer review before evaluation and export.'}
+              </p>
+            </div>
+
             <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
               <Sparkles className="w-4 h-4" />
-              {submitting ? 'Processing Document...' : 'Save & Proceed to AI Extraction'}
+              {submitting
+                ? 'Starting Workflow...'
+                : workflowMode === 'AUTOMATIC_MODE'
+                  ? 'Submit & Start Automatic Analysis'
+                  : 'Submit & Start Manual Review'}
             </button>
           </form>
+
+          {workflowRun && (
+            <div className="mt-5 rounded-xl border border-brand-500/30 bg-surface-900/70 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white">Autonomous Processing</h3>
+                <span className="text-xs px-2 py-0.5 rounded bg-brand-500/20 text-brand-300">
+                  {workflowRun.currentStage}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {WORKFLOW_STAGES.map((stage) => {
+                  const completed = (workflowRun.completedStages || []).includes(stage.key);
+                  const isCurrent = workflowRun.currentStage === stage.key;
+                  const isFailed = workflowRun.currentStage === 'FAILED' && workflowRun.failedStage === stage.key;
+                  return (
+                    <div key={stage.key} className="flex items-center gap-2 text-xs">
+                      {completed ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : isFailed ? (
+                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      ) : isCurrent ? (
+                        <Loader2 className="w-4 h-4 text-brand-400 animate-spin shrink-0" />
+                      ) : (
+                        <div className="w-4 h-4 rounded-full border border-surface-600 shrink-0" />
+                      )}
+                      <span
+                        className={
+                          completed
+                            ? 'text-emerald-300'
+                            : isFailed
+                              ? 'text-rose-300 font-medium'
+                              : isCurrent
+                                ? 'text-white font-medium'
+                                : 'text-slate-500'
+                        }
+                      >
+                        {stage.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {workflowRun.currentStage === 'FAILED' && (
+                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 space-y-2">
+                  <p className="text-xs text-rose-200">
+                    Failed at <span className="font-semibold">{workflowRun.failedStage}</span>:{' '}
+                    {workflowRun.errorMessage || 'Unexpected error'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleRetryWorkflow}
+                    disabled={retrying}
+                    className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+                    {retrying ? 'Retrying...' : 'Retry Failed Stage'}
+                  </button>
+                </div>
+              )}
+
+              {workflowRun.currentStage === 'NEEDS_CLARIFICATION' && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+                  <p className="text-xs text-amber-200">
+                    {workflowRun.errorMessage || 'Extracted criteria need manual clarification.'}
+                  </p>
+                  <Link
+                    to={`/analysis?companyId=${workflowRun.companyId}`}
+                    className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
+                  >
+                    Review & Clarify Criteria
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+
+              {workflowRun.currentStage === 'COMPLETED' && workflowRun.mode === 'MANUAL_APPROVAL_MODE' && (
+                <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-2">
+                  <p className="text-xs text-emerald-200">
+                    Criteria extracted and ready for manual officer review.
+                  </p>
+                  <Link
+                    to={`/analysis?companyId=${workflowRun.companyId}`}
+                    className="btn-primary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
+                  >
+                    Proceed to Manual Review
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -228,12 +452,39 @@ export default function Companies() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <button
-                      onClick={() => navigate(`/analysis?companyId=${c.id}`)}
+                      onClick={() => handleAutoRerun(c.id)}
+                      disabled={
+                        rerunningCompanyId === c.id ||
+                        (workflowRun?.companyId === c.id &&
+                          !['COMPLETED', 'FAILED', 'NEEDS_CLARIFICATION'].includes(workflowRun.currentStage))
+                      }
                       className="btn-primary py-2 px-3 text-xs"
                     >
-                      Analyze Criteria <ArrowRight className="w-3.5 h-3.5" />
+                      {rerunningCompanyId === c.id ||
+                      (workflowRun?.companyId === c.id &&
+                        !['COMPLETED', 'FAILED', 'NEEDS_CLARIFICATION'].includes(workflowRun.currentStage)) ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Running...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" /> Run Automatic Analysis
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => navigate(`/analysis?companyId=${c.id}`)}
+                      className="btn-secondary py-2 px-3 text-xs"
+                    >
+                      Edit Criteria
+                    </button>
+                    <button
+                      onClick={() => navigate('/history')}
+                      className="btn-secondary py-2 px-3 text-xs"
+                    >
+                      View History
                     </button>
                     <button
                       onClick={() => handleDelete(c.id, c.name)}
@@ -282,17 +533,22 @@ export default function Companies() {
                 )}
 
                 {c.latestExecution && (
-                  <div className="mt-3 flex items-center justify-between text-xs bg-slate-900/60 px-3 py-2 rounded-xl border border-slate-800/70">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-900/60 px-3 py-2 rounded-xl border border-slate-800/70">
                     <span className="text-slate-400">
                       Latest Run: <strong className="text-emerald-400">{c.latestExecution.eligibleCount} Eligible</strong> ·{' '}
                       <strong className="text-rose-400">{c.latestExecution.ineligibleCount} Ineligible</strong> ·{' '}
                       <strong className="text-amber-400">{c.latestExecution.manualVerificationCount} Verify</strong>
+                      {c.latestExecution.completedAt && (
+                        <span className="ml-2 text-slate-500">
+                          ({new Date(c.latestExecution.completedAt).toLocaleString()})
+                        </span>
+                      )}
                     </span>
                     <button
                       onClick={() => navigate(`/results?executionId=${c.latestExecution.id}`)}
                       className="text-blue-400 hover:text-blue-300 font-medium"
                     >
-                      View Results →
+                      View Latest Results →
                     </button>
                   </div>
                 )}

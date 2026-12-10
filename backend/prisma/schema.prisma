@@ -156,3 +156,22 @@ model AppSetting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+model WorkflowRun {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  companyId       String   @db.ObjectId
+  executionId     String?  @db.ObjectId
+  officerId       String   @db.ObjectId
+  mode            String   @default("AUTOMATIC_MODE")
+  currentStage    String   @default("SUBMITTING")
+  completedStages String   @default("[]")
+  failedStage     String?
+  errorMessage    String?
+  spreadsheetId   String?
+  spreadsheetUrl  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([currentStage])
+}

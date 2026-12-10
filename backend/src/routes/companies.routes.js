@@ -8,6 +8,7 @@ import { criteriaUpdateSchema } from '../validators/schemas.js';
 import { extractTextFromPdfBuffer } from '../services/pdf.service.js';
 import { extractCriteriaWithGemini } from '../services/gemini.service.js';
 import { logAudit } from '../services/audit.service.js';
+import { executeAutonomousWorkflow } from '../services/workflow.service.js';
 import { parseObjectId } from '../utils/objectId.js';
 
 const router = express.Router();
@@ -67,7 +68,150 @@ router.get('/ai-config', async (_req, res) => {
   res.json({
     geminiConfigured: Boolean(env.geminiApiKey),
     defaultModel: env.geminiModel,
+    defaultWorkflowMode: env.workflowMode,
   });
+});
+
+/**
+ * One-click autonomous placement workflow:
+ * Creates company, persists WorkflowRun, and executes Gemini -> Validation -> Analysis -> Sheet Export.
+ */
+router.post('/auto-process', pdfUpload.single('pdf'), async (req, res, next) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const jobRole = String(req.body?.jobRole || '').trim();
+    const pastedText = String(req.body?.rawRequirementsText || '').trim();
+    const requestedMode = String(req.body?.workflowMode || env.workflowMode || 'AUTOMATIC_MODE').trim();
+    const mode = requestedMode === 'MANUAL_APPROVAL_MODE' ? 'MANUAL_APPROVAL_MODE' : 'AUTOMATIC_MODE';
+    const modelOverride = req.body?.model ? String(req.body.model).trim() : undefined;
+
+    if (!name) throw new AppError('Company name is required.', 400);
+    if (!jobRole) throw new AppError('Job role is required.', 400);
+
+    let pdfText = '';
+    let pdfFileName = null;
+    if (req.file) {
+      const parsed = await extractTextFromPdfBuffer(req.file.buffer);
+      pdfText = parsed.text;
+      pdfFileName = req.file.originalname;
+    }
+
+    const combinedText = [pastedText, pdfText].filter(Boolean).join('\n\n--- PDF Document Content ---\n\n');
+    if (!combinedText) {
+      throw new AppError(
+        'Please paste recruitment requirements or upload a text-based PDF document.',
+        400
+      );
+    }
+
+    const sourceType =
+      pastedText && pdfText ? 'TEXT_AND_PDF' : pdfText ? 'PDF' : 'TEXT';
+
+    const company = await prisma.company.create({
+      data: {
+        name,
+        jobRole,
+        rawRequirementsText: combinedText,
+        sourceType,
+        pdfFileName,
+        createdById: req.officer.id,
+      },
+    });
+
+    const workflowRun = await prisma.workflowRun.create({
+      data: {
+        companyId: company.id,
+        officerId: req.officer.id,
+        mode,
+        currentStage: 'SUBMITTING',
+        completedStages: JSON.stringify(['SUBMITTING']),
+      },
+    });
+
+    await logAudit({
+      officerId: req.officer.id,
+      action: 'COMPANY_CREATED',
+      entityType: 'Company',
+      entityId: company.id,
+      details: { name, jobRole, sourceType, pdfFileName, workflowRunId: workflowRun.id, mode },
+    });
+
+    // Fire-and-forget async orchestration; client polls GET /api/analysis/workflow/:id
+    executeAutonomousWorkflow(workflowRun.id, { modelOverride }).catch((err) => {
+      console.error('Background workflow error:', err.message);
+    });
+
+    res.status(202).json({
+      company,
+      workflowRun: {
+        ...workflowRun,
+        completedStages: ['SUBMITTING'],
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/auto-rerun', async (req, res, next) => {
+  try {
+    const id = parseObjectId(req.params.id, 'company ID');
+
+    const company = await prisma.company.findUnique({
+      where: { id },
+      include: { criteria: true },
+    });
+
+    if (!company) {
+      throw new AppError('Company not found.', 404);
+    }
+
+    if (!company.criteria || !company.criteria.isApproved) {
+      throw new AppError(
+        'Criteria must be extracted and approved before running automatic analysis.',
+        400
+      );
+    }
+
+    const initialCompleted = ['SUBMITTING', 'EXTRACTING_CRITERIA', 'VALIDATING_CRITERIA'];
+
+    const workflowRun = await prisma.workflowRun.create({
+      data: {
+        companyId: company.id,
+        officerId: req.officer.id,
+        mode: 'AUTOMATIC_MODE',
+        currentStage: 'EVALUATING_STUDENTS',
+        completedStages: JSON.stringify(initialCompleted),
+      },
+    });
+
+    await logAudit({
+      officerId: req.officer.id,
+      action: 'AUTOMATIC_RERUN_STARTED',
+      entityType: 'Company',
+      entityId: company.id,
+      details: {
+        companyName: company.name,
+        jobRole: company.jobRole,
+        criteriaId: company.criteria.id,
+        workflowRunId: workflowRun.id,
+      },
+    });
+
+    executeAutonomousWorkflow(workflowRun.id).catch((err) => {
+      console.error('Background rerun workflow error:', err.message);
+    });
+
+    res.status(202).json({
+      company,
+      workflowRun: {
+        ...workflowRun,
+        completedStages: initialCompleted,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.get('/:id', async (req, res, next) => {

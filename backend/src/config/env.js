@@ -19,4 +19,6 @@ export const env = {
   googleShareWithEmail: (process.env.GOOGLE_SHARE_WITH_EMAIL || '').trim(),
   googleShareRole: (process.env.GOOGLE_SHARE_ROLE || 'writer').trim(),
   googleShareAnyoneWithLink: process.env.GOOGLE_SHARE_ANYONE_WITH_LINK === 'true',
+
+  workflowMode: (process.env.WORKFLOW_MODE || 'AUTOMATIC_MODE').trim(),
 };

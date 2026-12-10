@@ -168,22 +168,55 @@ export function evaluateStudentEligibility(student, criteria) {
     }
   }
 
-  // 7. Required skills check (case-insensitive substring/exact match)
+  // 7. Preferred skills evaluation (advisory by default; never causes INELIGIBLE)
+  const matchedPreferredSkills = [];
+  const missingPreferredSkills = [];
   if (requiredSkills && requiredSkills.length > 0) {
-    const studentSkills = parseSkillsInput(student.skills).map((s) => s.toLowerCase());
-    if (studentSkills.length === 0) {
-      missingReasons.push('Student skills record is missing');
-    } else {
-      const missingSkills = requiredSkills.filter(
-        (reqSkill) => !studentSkills.some((s) => s === reqSkill.toLowerCase())
-      );
-      if (missingSkills.length > 0) {
-        failedReasons.push(`Missing required skill(s): ${missingSkills.join(', ')}`);
+    const SKILL_ALIASES = {
+      js: 'javascript',
+      ts: 'typescript',
+      py: 'python',
+      dsa: 'data structures and algorithms',
+      cpp: 'c++',
+    };
+    const normalizeSkill = (val) => {
+      const cleaned = String(val || '')
+        .toLowerCase()
+        .replace(/[^\w\s+#]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return SKILL_ALIASES[cleaned] || cleaned;
+    };
+
+    const studentSkills = parseSkillsInput(student.skills).map(normalizeSkill).filter(Boolean);
+    for (const reqSkill of requiredSkills) {
+      const parts = String(reqSkill || '')
+        .split(/\s+(?:or|and|\/)\s+|,/i)
+        .map(normalizeSkill)
+        .filter(Boolean);
+      const isOr = /\s+or\s+|\//i.test(String(reqSkill || ''));
+      const matched =
+        studentSkills.length > 0 &&
+        (isOr
+          ? parts.some((p) => studentSkills.some((s) => s === p || s.includes(p) || p.includes(s)))
+          : parts.every((p) => studentSkills.some((s) => s === p || s.includes(p) || p.includes(s))));
+
+      if (matched) {
+        matchedPreferredSkills.push(reqSkill);
       } else {
-        passedChecks.push(`Skills matched (${requiredSkills.join(', ')})`);
+        missingPreferredSkills.push(reqSkill);
       }
     }
   }
+
+  const skillNoteParts = [];
+  if (matchedPreferredSkills.length > 0) {
+    skillNoteParts.push(`Preferred skills matched: ${matchedPreferredSkills.join(', ')}`);
+  }
+  if (missingPreferredSkills.length > 0) {
+    skillNoteParts.push(`Missing preferred skills (advisory): ${missingPreferredSkills.join(', ')}`);
+  }
+  const skillNote = skillNoteParts.length > 0 ? ` [${skillNoteParts.join('; ')}]` : '';
 
   // Final deterministic classification
   let status = 'ELIGIBLE';
@@ -193,18 +226,18 @@ export function evaluateStudentEligibility(student, criteria) {
   if (failedReasons.length > 0) {
     status = 'INELIGIBLE';
     reasons = [...failedReasons, ...missingReasons];
-    explanation = `Ineligible: ${reasons.join('; ')}.`;
+    explanation = `Ineligible: ${reasons.join('; ')}.${skillNote}`;
   } else if (missingReasons.length > 0) {
     status = 'MANUAL_VERIFICATION';
     reasons = [...missingReasons];
-    explanation = `Manual verification required: ${missingReasons.join('; ')}.`;
+    explanation = `Manual verification required: ${missingReasons.join('; ')}.${skillNote}`;
   } else {
     status = 'ELIGIBLE';
     reasons = passedChecks.length > 0 ? passedChecks : ['All specified company criteria satisfied'];
     explanation =
-      passedChecks.length > 0
+      (passedChecks.length > 0
         ? `Eligible: ${passedChecks.join(', ')}.`
-        : 'Eligible: No restrictive criteria specified.';
+        : 'Eligible: No restrictive criteria specified.') + skillNote;
   }
 
   return {

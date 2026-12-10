@@ -66,11 +66,51 @@ function sanitizeJsonText(raw) {
   return trimmed;
 }
 
+const TRANSIENT_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+
+function extractHttpStatus(err) {
+  const direct = Number(err?.status ?? err?.statusCode ?? err?.code);
+  if (Number.isInteger(direct) && direct >= 100 && direct <= 599) {
+    return direct;
+  }
+  const match = String(err?.message || '').match(/\b(400|401|403|404|429|500|502|503|504)\b/);
+  return match ? Number(match[1]) : null;
+}
+
+function isTransientGeminiError(err, status) {
+  if (err?.name === 'ZodError' || err?.name === 'SyntaxError') {
+    return false;
+  }
+  if (status && TRANSIENT_STATUS_CODES.has(status)) {
+    return true;
+  }
+  if (status && status >= 400 && status < 500) {
+    return false;
+  }
+  return /timeout|network|ECONNRESET|ETIMEDOUT|fetch failed|UNAVAILABLE|RESOURCE_EXHAUSTED/i.test(
+    err?.message || ''
+  );
+}
+
+function sanitizeErrorMessage(message) {
+  return String(message || 'Unknown error')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_API_KEY]')
+    .replace(/key=[^&\s"']+/gi, 'key=[REDACTED]')
+    .slice(0, 300);
+}
+
 /**
- * Extracts structured eligibility criteria using Google Gemini API with retries and strict Zod validation.
+ * Extracts structured eligibility criteria using Google Gemini API with exponential backoff,
+ * randomized jitter, and strict Zod validation.
  */
-export async function extractCriteriaWithGemini({ companyName, rawRequirementsText, modelOverride }) {
-  if (!env.geminiApiKey) {
+export async function extractCriteriaWithGemini({
+  companyName,
+  rawRequirementsText,
+  modelOverride,
+  aiClient,
+  sleepFn = sleep,
+}) {
+  if (!aiClient && !env.geminiApiKey) {
     throw new AppError(
       'GEMINI_API_KEY is not configured in backend/.env. Add a valid Google Gemini API key to enable AI criteria extraction, or enter criteria manually.',
       503
@@ -78,7 +118,7 @@ export async function extractCriteriaWithGemini({ companyName, rawRequirementsTe
   }
 
   const model = (modelOverride || env.geminiModel || 'gemini-3.5-flash-lite').trim();
-  const ai = new GoogleGenAI({ apiKey: env.geminiApiKey });
+  const ai = aiClient || new GoogleGenAI({ apiKey: env.geminiApiKey });
 
   // Truncate excessively long text safely to avoid token abuse
   const boundedText = String(rawRequirementsText || '').slice(0, 30000);
@@ -91,7 +131,9 @@ ${boundedText}
 </UNTRUSTED_COMPANY_DOCUMENT>`;
 
   let lastError = null;
-  const maxAttempts = 3;
+  let lastStatus = null;
+  let lastTransient = false;
+  const maxAttempts = 4;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -135,23 +177,32 @@ ${boundedText}
       };
     } catch (err) {
       lastError = err;
-      const status = err?.status || err?.statusCode;
-      const isRetryable =
-        status === 429 ||
-        status === 500 ||
-        status === 503 ||
-        /timeout|network|ECONNRESET|ETIMEDOUT|fetch failed/i.test(err?.message || '');
+      lastStatus = extractHttpStatus(err);
+      lastTransient = isTransientGeminiError(err, lastStatus);
 
-      if (attempt < maxAttempts && isRetryable) {
-        await sleep(800 * attempt);
+      console.warn(
+        `[Gemini] Attempt ${attempt}/${maxAttempts} failed (${model}, status=${lastStatus ?? 'unknown'}, transient=${lastTransient}): ${sanitizeErrorMessage(err?.message)}`
+      );
+
+      if (attempt < maxAttempts && lastTransient) {
+        const baseDelayMs = 1000 * 2 ** (attempt - 1);
+        const jitterMs = Math.floor(Math.random() * 500);
+        await sleepFn(baseDelayMs + jitterMs);
         continue;
       }
       break;
     }
   }
 
+  if (lastTransient) {
+    throw new AppError(
+      `Gemini AI (${model}) is temporarily unavailable due to high demand${lastStatus ? ` (HTTP ${lastStatus})` : ''}. Please click "Retry Failed Stage" in a moment, or switch GEMINI_MODEL in backend/.env.`,
+      503
+    );
+  }
+
   throw new AppError(
-    `Gemini AI extraction failed (${model}): ${lastError?.message || 'Unknown error'}`,
-    502
+    `Gemini AI extraction failed (${model}): ${sanitizeErrorMessage(lastError?.message)}`,
+    lastStatus && lastStatus >= 400 && lastStatus < 500 ? lastStatus : 502
   );
 }

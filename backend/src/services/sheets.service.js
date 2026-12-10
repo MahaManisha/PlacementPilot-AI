@@ -875,3 +875,19 @@ export async function exportAnalysisToGoogleSheet({ executionId, officerId, forc
     warnings: exported.warnings || [],
   };
 }
+
+/**
+ * Verifies that all 3 required result tabs exist and are readable in the exported Google Spreadsheet.
+ */
+export async function verifyExportedSheetTabs(spreadsheetId) {
+  const tabs = ['Eligible Students', 'Ineligible Students', 'Manual Verification'];
+  const verifiedTabs = [];
+  for (const tab of tabs) {
+    const res = await callAppsScriptGet({
+      action: 'readMaster',
+      params: { spreadsheetId, range: tab },
+    });
+    verifiedTabs.push({ tab, totalRows: res.totalRows || 0 });
+  }
+  return verifiedTabs;
+}
