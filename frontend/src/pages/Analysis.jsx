@@ -306,21 +306,21 @@ export default function Analysis() {
       )}
 
       {progressStage && (
-        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-sm flex items-center gap-3">
-          <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
+        <div className="p-4 rounded-xl bg-[#EEF1F4] border border-[#3A0F34]/25 text-[#3A0F34] text-sm font-medium flex items-center gap-3">
+          <Loader2 className="w-5 h-5 animate-spin text-[#3A0F34]" />
           <span>{progressStage}</span>
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-start gap-2.5">
+        <div className="p-4 rounded-xl bg-[#FCE9EC] border border-[#F3B8C2] text-[#B4233D] text-sm font-medium flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm flex items-start gap-2.5">
+        <div className="p-4 rounded-xl bg-[#E5F5EF] border border-[#A8DDC8] text-[#087A55] text-sm font-medium flex items-start gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{success}</span>
         </div>
@@ -386,13 +386,13 @@ export default function Analysis() {
               ].filter(Boolean);
 
               return (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs flex items-start gap-2 text-amber-200">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="p-3.5 rounded-xl bg-[#FFF4D6] border border-[#EAAA00] text-xs flex items-start gap-2.5 text-[#795000]">
+                  <AlertCircle className="w-4 h-4 text-[#966000] shrink-0 mt-0.5" />
                   <div>
                     <span className="font-semibold">
                       {8 - missingList.length} specified · {missingList.length} unspecified (null):
                     </span>{' '}
-                    <span className="text-amber-200/80">
+                    <span>
                       {missingList.length > 0
                         ? missingList.join(', ')
                         : 'All optional and mandatory criteria populated.'}
@@ -405,7 +405,7 @@ export default function Analysis() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-medium text-slate-300">
+                  <label className="text-sm font-semibold text-[#3A0F34]">
                     Minimum 10th Percentage
                   </label>
                   {form.minimumTenthPercentage === '' && (
@@ -615,7 +615,7 @@ export default function Analysis() {
                   type="button"
                   disabled={saving}
                   onClick={() => handleSaveCriteria(true)}
-                  className="btn-secondary border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 text-xs"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#E5F5EF] text-[#087A55] border border-[#A8DDC8] hover:bg-[#D4EFE5] transition-colors disabled:opacity-60"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   Approve Criteria
@@ -638,13 +638,13 @@ export default function Analysis() {
 
       {/* Latest Execution Result Summary */}
       {latestExecution && (
-        <div className="glass-card p-6 border-indigo-500/30 animate-slide-up">
+        <div className="glass-card p-6 bg-white border-[#DDE3E8] animate-slide-up">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-bold text-white">
+              <h3 className="font-serif text-xl text-[#3A0F34]">
                 Analysis Complete — {latestExecution.company?.name}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[#625965] mt-0.5">
                 Processed {latestExecution.totalProcessed} students deterministically
               </p>
             </div>
@@ -656,22 +656,22 @@ export default function Analysis() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
-              <div className="text-xs text-emerald-300 font-medium">Eligible Students</div>
-              <div className="text-2xl font-bold text-white mt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
+            <div className="p-4 rounded-xl bg-[#E5F5EF] border border-[#A8DDC8]">
+              <div className="text-sm font-semibold text-[#087A55]">Eligible Students</div>
+              <div className="text-3xl font-bold text-[#087A55] mt-1">
                 {latestExecution.eligibleCount}
               </div>
             </div>
-            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/25">
-              <div className="text-xs text-rose-300 font-medium">Ineligible Students</div>
-              <div className="text-2xl font-bold text-white mt-1">
+            <div className="p-4 rounded-xl bg-[#FCE9EC] border border-[#F3B8C2]">
+              <div className="text-sm font-semibold text-[#B4233D]">Ineligible Students</div>
+              <div className="text-3xl font-bold text-[#B4233D] mt-1">
                 {latestExecution.ineligibleCount}
               </div>
             </div>
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25">
-              <div className="text-xs text-amber-300 font-medium">Manual Verification</div>
-              <div className="text-2xl font-bold text-white mt-1">
+            <div className="p-4 rounded-xl bg-[#FFF4D6] border border-[#F2D58A]">
+              <div className="text-sm font-semibold text-[#966000]">Manual Verification</div>
+              <div className="text-3xl font-bold text-[#966000] mt-1">
                 {latestExecution.manualVerificationCount}
               </div>
             </div>
