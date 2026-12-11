@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: placementpilot-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npx prisma generate
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GOOGLE_APPS_SCRIPT_URL
+        sync: false
+      - key: APPS_SCRIPT_SECRET
+        sync: false
+      - key: GOOGLE_MASTER_SHEET_ID
+        sync: false
+      - key: GOOGLE_MASTER_SHEET_RANGE
+        value: Sheet1!A:AZ
+      - key: WORKFLOW_MODE
+        value: AUTOMATIC_MODE
+      - key: FRONTEND_URL
+        sync: false
+
+  - type: web
+    name: placementpilot-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
